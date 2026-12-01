@@ -26,6 +26,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { FIRESTORE_BACKEND, type DispoAdmin, type ProfilAdmin } from '../core/firestore.backend';
 import { XLSX_BACKEND } from '../core/xlsx.backend';
+import { ProfService, type Prof } from './prof.service';
 import {
   celluleTexte,
   normaliserEnteteCsv,
@@ -254,6 +255,21 @@ function lireIdentite(data: Record<string, unknown>): Identite {
   return { login, nom, prenom };
 }
 
+/** Secteur de rattachement (`users/{uid}.secteur`), chaîne vide si inconnu. */
+function lireSecteur(data: Record<string, unknown>): string {
+  const secteur = data['secteur'];
+  return typeof secteur === 'string' ? secteur.trim() : '';
+}
+
+/**
+ * Capacité d'encadrement (`users/{uid}.max_soutenance`), chaîne vide si
+ * absente ou non numérique.
+ */
+function lireMaxSoutenance(data: Record<string, unknown>): string {
+  const valeur = data['max_soutenance'];
+  return typeof valeur === 'number' && Number.isFinite(valeur) ? String(valeur) : '';
+}
+
 function libelleIdentite(identite: Identite): string {
   if (identite.prenom || identite.nom) {
     return [identite.prenom, identite.nom].filter(Boolean).join(' ');
@@ -264,22 +280,42 @@ function libelleIdentite(identite: Identite): string {
 /**
  * CSV des professeurs **avec leurs disponibilités**.
  *
- * Une ligne par professeur : `login`, `nom`, `prenom`, `nb_creneaux`,
- * `disponibilites` (la liste des créneaux, séparés par `; `). Un professeur
- * sans disponibilité est conservé avec un nombre à 0.
+ * Une ligne par professeur : `login`, `nom`, `prenom`, `secteur`,
+ * `max_soutenance`, `nb_creneaux`, `disponibilites` (la liste des créneaux,
+ * séparés par `; `). Un professeur sans disponibilité est conservé avec un
+ * nombre à 0.
+ *
+ * Le secteur et la capacité d'encadrement sont lus sur le profil
+ * (`users/{uid}.secteur`, `users/{uid}.max_soutenance`) ; le secteur peut
+ * compléter par l'annuaire des enseignants, indexé par `login`.
  *
  * Fonction **pure** : testable sans Angular ni réseau.
  */
 export function csvDisponibilites(
   profils: readonly ProfilAdmin[],
   dispos: readonly DispoAdmin[],
+  annuaire: readonly Prof[] = [],
 ): string {
-  const parUid = new Map<string, { identite: Identite; creneaux: string[] }>();
+  const annuaireParLogin = new Map(annuaire.map((prof) => [prof.login.trim().toLowerCase(), prof]));
+  const parUid = new Map<
+    string,
+    { identite: Identite; secteur: string; maxSoutenance: string; creneaux: string[] }
+  >();
   for (const profil of profils) {
-    parUid.set(profil.uid, { identite: lireIdentite(profil.data), creneaux: [] });
+    parUid.set(profil.uid, {
+      identite: lireIdentite(profil.data),
+      secteur: lireSecteur(profil.data),
+      maxSoutenance: lireMaxSoutenance(profil.data),
+      creneaux: [],
+    });
   }
   for (const dispo of dispos) {
-    const entree = parUid.get(dispo.uid) ?? { identite: lireIdentite(dispo.data), creneaux: [] };
+    const entree = parUid.get(dispo.uid) ?? {
+      identite: lireIdentite(dispo.data),
+      secteur: lireSecteur(dispo.data),
+      maxSoutenance: lireMaxSoutenance(dispo.data),
+      creneaux: [],
+    };
     // L'identité dénormalisée dans la disponibilité est plus fraîche que celle
     // du profil (une attribution peut l'avoir écrite après coup).
     if (!entree.identite.login && typeof dispo.data['login'] === 'string') {
@@ -297,10 +333,16 @@ export function csvDisponibilites(
   const lignes: string[][] = [];
   for (const entree of parUid.values()) {
     const creneaux = [...entree.creneaux].sort((a, b) => a.localeCompare(b, 'fr'));
+    const secteur =
+      entree.secteur ||
+      annuaireParLogin.get(entree.identite.login.trim().toLowerCase())?.secteur?.trim() ||
+      '';
     lignes.push([
       entree.identite.login,
       entree.identite.nom,
       entree.identite.prenom,
+      secteur,
+      entree.maxSoutenance,
       String(creneaux.length),
       creneaux.join(SEPARATEUR_LISTE),
     ]);
@@ -312,7 +354,10 @@ export function csvDisponibilites(
     ),
   );
 
-  return versCsv(['login', 'nom', 'prenom', 'nb_creneaux', 'disponibilites'], lignes);
+  return versCsv(
+    ['login', 'nom', 'prenom', 'secteur', 'max_soutenance', 'nb_creneaux', 'disponibilites'],
+    lignes,
+  );
 }
 
 /**
@@ -366,6 +411,7 @@ export class PromptIaService {
   private readonly http = inject(HttpClient);
   private readonly xlsx = inject(XLSX_BACKEND);
   private readonly backend = inject(FIRESTORE_BACKEND);
+  private readonly annuaireService = inject(ProfService);
 
   /** Vrai pendant la préparation du prompt. */
   readonly enCours = signal<boolean>(false);
@@ -442,9 +488,10 @@ export class PromptIaService {
       const memoires = this.rangeesMemoires ?? (await this.chargerClasseur(URL_MEMOIRES));
 
       const [profils, dispos] = await this.chargerDisponibilites();
+      const annuaire = await this.chargerAnnuaire();
 
       const csvMemoires = construireCsvMemoires(memoires);
-      const csvDispo = csvDisponibilites(profils, dispos);
+      const csvDispo = csvDisponibilites(profils, dispos, annuaire);
       const csvSalles = construireCsvSalles(salles);
 
       const texte = remplacerGabarit(gabarit, {
@@ -522,6 +569,22 @@ export class PromptIaService {
     } catch {
       throw new Error(MESSAGE_BASE_INJOIGNABLE);
     }
+  }
+
+  /**
+   * Annuaire des enseignants : il complète le secteur des professeurs dont le
+   * profil Firestore ne le porte pas.
+   *
+   * L'annuaire est **facultatif** : son absence ne doit pas empêcher la
+   * génération du prompt.
+   */
+  private async chargerAnnuaire(): Promise<readonly Prof[]> {
+    try {
+      await this.annuaireService.charger();
+    } catch {
+      // Annuaire indisponible : le CSV est produit sans secteur complémentaire.
+    }
+    return this.annuaireService.profs();
   }
 }
 

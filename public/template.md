@@ -3,7 +3,7 @@
 constituer les jurys de soutenance des mémoires et les planifier en fonction des disponibilités des jurés à partir 
 
 - de la liste des mémoires à soutenir (contenant l'identifiant de l'étudiant, titre, l'identifiant du directeur de mémoire).
-- de la liste des professeurs avec leurs disponibilités (contenant l'identifiant du professeur, la liste de ces créneaux disponibles, la capacité à suivre des soutenances en anglais)
+- de la liste des professeurs avec leurs disponibilités (contenant l'identifiant du professeur, son secteur, le nombre maximal de soutenances qu'il peut suivre, la liste de ces créneaux disponibles, la capacité à suivre des soutenances en anglais)
 - la liste des salles disponibles pour les soutenances
  
 produire un fichier Excel qui attribue à chaque mémoire 

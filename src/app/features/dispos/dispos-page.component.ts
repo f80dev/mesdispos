@@ -1,6 +1,5 @@
 import {
   Component,
-  HostListener,
   OnDestroy,
   computed,
   effect,
@@ -23,6 +22,7 @@ import { CreneauCalendarComponent } from './creneau-calendar.component';
 import { AuthService } from '../../core/auth.service';
 import { NB_CRENEAUX_MIN } from '../../core/dispo.guard';
 import { NotifService } from '../../core/notif.service';
+import { RappelService } from '../../core/rappel.service';
 import { CreneauService } from '../../data/creneau.service';
 import { DispoService } from '../../data/dispo.service';
 import { ProfilService } from '../../data/profil.service';
@@ -139,6 +139,24 @@ export class DisposPageComponent implements OnDestroy {
   /** Message d'erreur de lecture (avec action « Réessayer »). */
   readonly erreur = computed(() => this.creneauxService.erreur() ?? this.dispoService.erreur());
 
+  /**
+   * Rappel du seuil minimal — **popup temporaire** au milieu de l'écran.
+   *
+   * Le service est aussi piloté par le guard de sortie : quand le professeur
+   * tente de quitter la page sans 4 créneaux, la popup s'ouvre puis
+   * l'application retourne à la page de connexion après 4 secondes.
+   */
+  private readonly rappelService = inject(RappelService);
+
+  /** `true` tant que la popup de rappel est affichée. */
+  readonly rappelVisible = this.rappelService.visible;
+
+  /** Message affiché dans la popup de rappel. */
+  readonly rappelMessage = this.rappelService.message;
+
+  /** Secondes restantes avant le retour automatique à `/login`. */
+  readonly rappelSecondes = this.rappelService.secondesRestantes;
+
   constructor() {
     this.creneauxService.ecouter();
     this.statistiques.ecouter();
@@ -176,12 +194,23 @@ export class DisposPageComponent implements OnDestroy {
       }
       untracked(() => void this.ouvrirConsultation(uid));
     });
+    // Popup de rappel : si le professeur atteint le seuil pendant qu'elle est
+    // ouverte, elle se referme aussitôt — et le retour automatique à
+    // `/login` est annulé (le rappel n'a plus lieu d'être).
+    effect(() => {
+      if (this.rappelVisible() && this.nombreRetenus() >= NB_CRENEAUX_MIN) {
+        this.rappelService.masquer();
+      }
+    });
   }
 
   ngOnDestroy(): void {
     this.creneauxService.arreter();
     this.dispoService.arreter();
     this.statistiques.arreter();
+    // La popup de rappel est liée à cette page : elle se referme et son
+    // retour automatique est annulé si la page est quittée autrement.
+    this.rappelService.masquer();
     // Consultation administrateur refermée dès que l'on quitte la page.
     if (this.auth.sessionAdmin()) {
       this.auth.arreterConsultation();
@@ -220,34 +249,6 @@ export class DisposPageComponent implements OnDestroy {
   estEnCours(creneauId: string): boolean {
     return this.dispoService.estEnCours(creneauId);
   }
-
-  /**
-   * Fermeture de l'onglet / rechargement de la page : bloqué tant que le
-   * professeur n'a pas retenu au moins `NB_CRENEAUX_MIN` créneaux (même règle
-   * que `dispoMinCreneauxGuard`).
-   */
-  @HostListener('window:beforeunload', ['$event'])
-  avantUnload(evenement: BeforeUnloadEvent): void {
-    // Consultation « en tant que » : aucun blocage de sortie pour l'admin.
-    if (this.enConsultation() || this.auth.sessionAdmin()) {
-      return;
-    }
-    if (!this.seuilAtteint()) {
-      evenement.preventDefault();
-      evenement.returnValue = '';
-    }
-  }
-
-  /**
-   * `true` quand le professeur a retenu assez de créneaux pour quitter la
-   * page. Le seuil n'est exigé que si l'administration a proposé au moins
-   * `NB_CRENEAUX_MIN` créneaux (sinon il serait inatteignable).
-   */
-  readonly seuilAtteint = computed(
-    () =>
-      this.creneauxDuCalendrier().length < NB_CRENEAUX_MIN ||
-      this.nombreRetenus() >= NB_CRENEAUX_MIN,
-  );
 
   /** Nombre minimal de créneaux à retenir pour quitter la page. */
   readonly seuilMinimum = NB_CRENEAUX_MIN;

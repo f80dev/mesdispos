@@ -9,7 +9,8 @@ import {
 } from './dispo.guard';
 import { CreneauService } from '../data/creneau.service';
 import { DispoService } from '../data/dispo.service';
-import { NotifService } from './notif.service';
+import { RappelService } from './rappel.service';
+import { AuthService } from './auth.service';
 import type { Creneau } from '../data/models';
 
 function creneaux(n: number): Creneau[] {
@@ -31,16 +32,22 @@ class FauxDispoService {
 
 describe('dispoMinCreneauxGuard', () => {
   let dispo: FauxDispoService;
-  let notif: { info: ReturnType<typeof vi.fn> };
+  let rappel: { demander: ReturnType<typeof vi.fn>; autorisee: boolean };
+  let auth: { user: ReturnType<typeof vi.fn>; sessionAdmin: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     dispo = new FauxDispoService();
-    notif = { info: vi.fn() };
+    rappel = { demander: vi.fn(), autorisee: false };
+    auth = {
+      user: vi.fn(() => ({ uid: 'anon_1', displayName: 'Pauline', session: 'nom' })),
+      sessionAdmin: vi.fn(() => null),
+    };
     TestBed.configureTestingModule({
       providers: [
         { provide: CreneauService, useValue: new FauxCreneauService() },
         { provide: DispoService, useValue: dispo },
-        { provide: NotifService, useValue: notif },
+        { provide: RappelService, useValue: rappel },
+        { provide: AuthService, useValue: auth },
       ],
     });
   });
@@ -55,18 +62,32 @@ describe('dispoMinCreneauxGuard', () => {
   it('autorise la sortie quand le seuil est atteint', () => {
     dispo.nombreRetenus.set(NB_CRENEAUX_MIN);
     expect(executer()).toBe(true);
-    expect(notif.info).not.toHaveBeenCalled();
+    expect(rappel.demander).not.toHaveBeenCalled();
   });
 
-  it('bloque la sortie et informe quand le seuil est atteint', () => {
+  it('bloque la sortie et ouvre la popup de rappel quand le seuil est atteint', () => {
     dispo.nombreRetenus.set(NB_CRENEAUX_MIN - 1);
     expect(executer()).toBe(false);
-    expect(notif.info).toHaveBeenCalledWith(MESSAGE_CRENEAUX_INSUFFISANTS);
+    expect(rappel.demander).toHaveBeenCalledWith(MESSAGE_CRENEAUX_INSUFFISANTS);
   });
 
   it("n'exige pas le seuil si l'administration a proposé moins de 4 créneaux", () => {
     TestBed.overrideProvider(CreneauService, { useValue: { creneaux: signal(creneaux(2)) } });
     dispo.nombreRetenus.set(0);
     expect(executer()).toBe(true);
+  });
+
+  it('autorise la navigation de retour vers /login déclenchée par la popup', () => {
+    rappel.autorisee = true;
+    dispo.nombreRetenus.set(0);
+    expect(executer()).toBe(true);
+    expect(rappel.demander).not.toHaveBeenCalled();
+  });
+
+  it('autorise la sortie quand la session est fermée', () => {
+    auth.user.mockReturnValue(null);
+    dispo.nombreRetenus.set(0);
+    expect(executer()).toBe(true);
+    expect(rappel.demander).not.toHaveBeenCalled();
   });
 });

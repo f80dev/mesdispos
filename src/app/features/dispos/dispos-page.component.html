@@ -19,7 +19,7 @@
       </span>
       <button matButton="outlined" type="button" (click)="quitterConsultation()">
         <mat-icon aria-hidden="true">arrow_back</mat-icon>
-        Revenir à mes disponibilités
+        Revenir aux disponibilités enregistrées
       </button>
     </section>
   }
@@ -56,7 +56,6 @@
       <strong>{{ nombreProfesseurs() }}</strong> ont déclaré leurs disponibilités.
     </p>
 
-
     @if (erreur(); as message) {
       <div class="etat-erreur" role="alert">
         <p>{{ message }}</p>
@@ -73,4 +72,30 @@
       />
     }
   </section>
+
+  <!--
+    Popup temporaire de rappel : affichée au milieu de l'écran quand le
+    professeur tente de quitter la page sans 4 créneaux retenus. Après
+    4 secondes, l'application retourne à la page de connexion.
+  -->
+  @if (rappelVisible()) {
+    <div class="rappel-voile" role="presentation">
+      <div
+        class="rappel-popup"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="titre-rappel"
+        aria-describedby="texte-rappel">
+        <mat-icon class="rappel-icone" aria-hidden="true">info</mat-icon>
+        <h3 id="titre-rappel" class="rappel-titre">Rappel</h3>
+        <p id="texte-rappel" class="rappel-texte">{{ rappelMessage() }}</p>
+        <p class="rappel-compteur">
+          {{ nombreRetenus() }} / {{ seuilMinimum }} créneaux retenus
+        </p>
+        <p class="rappel-decompte">
+          Retour à la page de connexion dans {{ rappelSecondes() }} s…
+        </p>
+      </div>
+    </div>
+  }
 </div>

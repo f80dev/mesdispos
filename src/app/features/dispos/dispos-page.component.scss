@@ -166,11 +166,68 @@
   color: var(--app-on-surface-variant);
 }
 
-// Rappel du seuil minimal de créneaux (blocage de la sortie de la page).
-.aide-seuil {
+// -----------------------------------------------------------------------------
+// Popup temporaire de rappel (seuil minimal de créneaux)
+// -----------------------------------------------------------------------------
+
+// Voile plein écran : la popup est centrée dans la fenêtre, quelle que soit
+// la taille de l'écran (375 px comme 1280 px).
+.rappel-voile {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--md-spacing-4);
+  background: color-mix(in srgb, var(--app-on-surface) 48%, transparent);
+}
+
+.rappel-popup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--md-spacing-2);
+  width: 100%;
+  max-width: 420px;
+  padding: var(--md-spacing-5);
+  border-radius: var(--app-corner-large);
+  background: var(--app-surface-container-high);
+  color: var(--app-on-surface);
+  text-align: center;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--app-on-surface) 24%, transparent);
+}
+
+.rappel-icone {
+  color: var(--app-error);
+  font-size: 32px;
+  width: 32px;
+  height: 32px;
+}
+
+.rappel-titre {
+  margin: 0;
+  font: var(--app-type-title-large);
+  color: var(--app-on-surface);
+}
+
+.rappel-texte {
+  margin: 0;
+  font: var(--app-type-body-medium);
+  color: var(--app-on-surface-variant);
+}
+
+.rappel-compteur {
+  margin: 0;
+  font: var(--app-type-label-large);
+  color: var(--app-on-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.rappel-decompte {
   margin: 0;
   font: var(--app-type-body-small);
-  color: var(--app-error);
+  color: var(--app-on-surface-variant);
 }
 
 .etat-erreur {

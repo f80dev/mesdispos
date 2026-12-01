@@ -3,7 +3,7 @@ import type { CanDeactivateFn } from '@angular/router';
 
 import { CreneauService } from '../data/creneau.service';
 import { DispoService } from '../data/dispo.service';
-import { NotifService } from './notif.service';
+import { RappelService } from './rappel.service';
 import { AuthService } from './auth.service';
 
 /**
@@ -23,12 +23,28 @@ export const MESSAGE_CRENEAUX_INSUFFISANTS = `Sélectionnez au moins ${NB_CRENEA
  * seuil. Il n'est **pas** appliqué si l'administration n'a proposé moins de
  * `NB_CRENEAUX_MIN` créneaux au total : le seuil serait alors inatteignable
  * et la page deviendrait un piège (cf. `docs/decisions.md`).
+ *
+ * Le refus n'affiche plus une notification : il ouvre la **popup de rappel**
+ * temporaire au milieu de l'écran (`RappelService`), qui ramène
+ * automatiquement à la page de connexion après 4 secondes.
  */
 export const dispoMinCreneauxGuard: CanDeactivateFn<unknown> = () => {
   const dispo = inject(DispoService);
   const creneaux = inject(CreneauService);
-  const notif = inject(NotifService);
+  const rappel = inject(RappelService);
   const auth = inject(AuthService);
+
+  // Retour automatique à `/login` déclenché par la popup : la navigation est
+  // autorisée (sinon le guard la bloquerait à son tour).
+  if (rappel.autorisee) {
+    return true;
+  }
+
+  // Session close (deconnexion explicite depuis le header) : plus personne
+  // n'attend de disponibilites, la sortie est libre.
+  if (!auth.user() && !auth.sessionAdmin()) {
+    return true;
+  }
 
   // Consultation « en tant que » (administrateur) : le seuil de sortie ne
   // s'applique pas — l'administrateur doit pouvoir revenir à l'espace admin.
@@ -46,6 +62,6 @@ export const dispoMinCreneauxGuard: CanDeactivateFn<unknown> = () => {
   if (dispo.nombreRetenus() >= NB_CRENEAUX_MIN) {
     return true;
   }
-  notif.info(MESSAGE_CRENEAUX_INSUFFISANTS);
+  rappel.demander(MESSAGE_CRENEAUX_INSUFFISANTS);
   return false;
 };

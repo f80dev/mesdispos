@@ -1,9 +1,9 @@
 export const settings={
   deadline: "31/01/2027",
-  appname:"Mes Dispos",
-  splash_screen:"wood.jpg",
-  color:"white",
-  version:"0.0.25",
+  appname:"Soutenances",
+  splash_screen:"",
+  color:"black",
+  version:"0.0.26",
   login_provider: {
     password:true,
     google: false

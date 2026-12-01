@@ -141,7 +141,12 @@ describe('formatMemoiresReconnu', () => {
   });
 
   it('refuse un classeur sans les colonnes attendues', () => {
-    expect(formatMemoiresReconnu([['a', 'b'], ['1', '2']])).toBe(false);
+    expect(
+      formatMemoiresReconnu([
+        ['a', 'b'],
+        ['1', '2'],
+      ]),
+    ).toBe(false);
   });
 });
 
@@ -186,14 +191,59 @@ describe('csvDisponibilites', () => {
       ],
     );
     const lignes = csv.trim().split('\n');
-    expect(lignes[0]).toBe('login,nom,prenom,nb_creneaux,disponibilites');
+    expect(lignes[0]).toBe('login,nom,prenom,secteur,max_soutenance,nb_creneaux,disponibilites');
     expect(lignes[1]).toBe(
-      'j.abensour,ABENSOUR,Judith,2,2026-01-12 08:45-09:30; 2026-01-13 10:00-11:00',
+      'j.abensour,ABENSOUR,Judith,,,2,2026-01-12 08:45-09:30; 2026-01-13 10:00-11:00',
     );
   });
 
   it('conserve un professeur sans disponibilité', () => {
     const csv = csvDisponibilites([{ uid: 'anon_b', data: { prenom: 'Pauline' } }], []);
-    expect(csv.trim().split('\n')[1]).toBe(',,Pauline,0,');
+    expect(csv.trim().split('\n')[1]).toBe(',,Pauline,,,0,');
+  });
+
+  it('ajoute le secteur et le nombre maximal de soutenances du profil', () => {
+    const csv = csvDisponibilites(
+      [
+        {
+          uid: 'anon_a',
+          data: {
+            login: 'j.abensour',
+            nom: 'ABENSOUR',
+            prenom: 'Judith',
+            secteur: "Cinéma d'Animation",
+            max_soutenance: 4,
+          },
+        },
+      ],
+      [],
+    );
+    expect(csv.trim().split('\n')[1]).toBe("j.abensour,ABENSOUR,Judith,Cinéma d'Animation,4,0,");
+  });
+
+  it("complète le secteur depuis l'annuaire des enseignants", () => {
+    const csv = csvDisponibilites(
+      [{ uid: 'anon_a', data: { login: 'j.abensour', nom: 'ABENSOUR', prenom: 'Judith' } }],
+      [],
+      [
+        {
+          login: 'j.abensour',
+          prenom: 'Judith',
+          nom: 'ABENSOUR',
+          nomComplet: 'Judith ABENSOUR',
+          secteur: 'Photo / Vidéo',
+          subjects: [],
+        },
+      ],
+    );
+    expect(csv.trim().split('\n')[1]).toBe('j.abensour,ABENSOUR,Judith,Photo / Vidéo,,0,');
+  });
+
+  it("ignore une capacité d'encadrement non numérique", () => {
+    const csv = csvDisponibilites(
+      [{ uid: 'anon_a', data: { login: 'j.abensour', max_soutenance: 'quatre' } }],
+      [],
+    );
+    expect(csv.trim().split('\n')[1]).toBe('j.abensour,,,,,0,');
   });
 });

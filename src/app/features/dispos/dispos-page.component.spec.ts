@@ -8,6 +8,7 @@ import { CreneauCalendarComponent } from './creneau-calendar.component';
 import { CreneauService } from '../../data/creneau.service';
 import { DispoService } from '../../data/dispo.service';
 import { StatistiquesService } from '../../data/statistiques.service';
+import { RappelService } from '../../core/rappel.service';
 import { grouperParJour } from '../../shared/date.util';
 import type { Creneau } from '../../data/models';
 
@@ -45,10 +46,17 @@ class FauxDispoService {
     return this.creneaux().filter((creneau) => !retenus.has(creneau.id));
   });
 
-  readonly retenus = computed(() => {
-    const retenus = new Set(this.retenusIds());
-    return this.creneaux().filter((creneau) => retenus.has(creneau.id));
-  });
+  readonly retenus = computed(() =>
+    this.retenusIds().map(
+      (id) =>
+        CRENEAUX.find((creneau) => creneau.id === id) ?? {
+          id,
+          date: '2026-01-12',
+          heureDebut: '10:00',
+          heureFin: '11:00',
+        },
+    ),
+  );
 
   readonly nombreRetenus = computed(() => this.retenus().length);
 
@@ -62,11 +70,22 @@ class FauxStatistiquesService {
   readonly arreter = vi.fn();
 }
 
+/** Faux service de rappel : la popup est pilotée par des signaux. */
+class FauxRappelService {
+  readonly visible = signal(false);
+  readonly message = signal('Sélectionnez au moins 4 créneaux pour quitter cette page.');
+  readonly secondesRestantes = signal(4);
+  readonly masquer = vi.fn(() => {
+    this.visible.set(false);
+  });
+}
+
 describe('DisposPageComponent (F3 / F4)', () => {
   let fixture: ComponentFixture<DisposPageComponent>;
   let creneaux: FauxCreneauService;
   let dispo: FauxDispoService;
   let statistiques: FauxStatistiquesService;
+  let rappel: FauxRappelService;
 
   function titreSection(id: string): string {
     const titre = fixture.nativeElement.querySelector(`#${id}`) as HTMLElement | null;
@@ -83,6 +102,7 @@ describe('DisposPageComponent (F3 / F4)', () => {
     creneaux = new FauxCreneauService();
     dispo = new FauxDispoService();
     statistiques = new FauxStatistiquesService();
+    rappel = new FauxRappelService();
 
     await TestBed.configureTestingModule({
       imports: [DisposPageComponent],
@@ -90,6 +110,7 @@ describe('DisposPageComponent (F3 / F4)', () => {
         { provide: CreneauService, useValue: creneaux },
         { provide: DispoService, useValue: dispo },
         { provide: StatistiquesService, useValue: statistiques },
+        { provide: RappelService, useValue: rappel },
       ],
     }).compileComponents();
 
@@ -209,6 +230,35 @@ describe('DisposPageComponent (F3 / F4)', () => {
   it('regroupe les disponibilités de la même façon que le service', () => {
     // Garde-fou : la page ne fait que consommer les `computed` du service.
     expect(grouperParJour(dispo.disponibles())).toHaveLength(1);
+  });
+
+  it('affiche le rappel du seuil de 4 disponibilités dans une popup temporaire', () => {
+    fixture.detectChanges();
+    // Aucune popup tant que le guard n'a pas été déclenché.
+    expect(fixture.nativeElement.querySelector('.rappel-popup')).toBeNull();
+
+    rappel.visible.set(true);
+    fixture.detectChanges();
+
+    const popup = fixture.nativeElement.querySelector('.rappel-popup') as HTMLElement;
+    expect(popup).toBeTruthy();
+    expect(popup.textContent).toContain('Sélectionnez au moins 4 créneaux');
+    expect(popup.getAttribute('role')).toBe('alertdialog');
+    // Compte à rebours vers le retour automatique à `/login`.
+    expect(popup.textContent).toContain('4 s');
+  });
+
+  it('referme la popup dès que le seuil de 4 créneaux est atteint', () => {
+    fixture.detectChanges();
+    rappel.visible.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.rappel-popup')).toBeTruthy();
+
+    dispo.retenusIds.set(['c1', 'c2', 'c3', 'c4']);
+    fixture.detectChanges();
+
+    expect(rappel.masquer).toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('.rappel-popup')).toBeNull();
   });
 
   it('affiche le nombre de répondants et le nombre total de professeurs', () => {

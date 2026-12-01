@@ -76,10 +76,25 @@ export class HeaderComponent implements OnDestroy {
     return jours > 0 ? `J-${jours}` : jours === 0 ? 'Aujourd’hui' : 'Terminé';
   });
 
-  /** Déconnexion : efface le cookie (session « nom ») ou ferme la session Firebase. */
+  /**
+   * Déconnexion : on tente d'abord la navigation vers `/login`.
+   *
+   * L'ordre est important : le garde de sortie de `/dispos` peut refuser la
+   * navigation (professeur n'ayant pas retenu 4 créneaux) et ouvrir la popup
+   * de rappel. La session n'est donc fermée qu'après une navigation
+   * **réussie**, afin que le professeur puisse retrouver sa session sur la
+   * page de connexion (cookie « nom seul » conservé).
+   */
   async seDeconnecter(): Promise<void> {
-    await this.auth.signOut();
-    await this.router.navigateByUrl(ROUTES.login);
+    let navigationReussie = false;
+    try {
+      navigationReussie = await this.router.navigateByUrl(ROUTES.login);
+    } catch {
+      navigationReussie = false;
+    }
+    if (navigationReussie) {
+      await this.auth.signOut();
+    }
   }
 
   constructor() {

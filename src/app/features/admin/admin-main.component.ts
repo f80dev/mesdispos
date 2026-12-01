@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatTab, MatTabGroup } from '@angular/material/tabs';
 import { NavigationEnd, Router } from '@angular/router';
@@ -27,7 +27,7 @@ export class AdminMain {
   /** Onglets de l'espace administrateur. */
   readonly onglets: readonly OngletAdmin[] = [
     { label: 'Prompt', route: ROUTES.adminPrompt },
-    { label: 'Disponibilités', route: ROUTES.adminDispos },
+    { label: 'Disponibilités enregistrées', route: ROUTES.adminDispos },
     { label: 'Paramétrage', route: ROUTES.adminImport },
   ];
 
@@ -41,12 +41,39 @@ export class AdminMain {
     { initialValue: this.router.url },
   );
 
+  /**
+   * Dernier onglet de l'espace administrateur affiché.
+   *
+   * Il est **conservé** lorsque l'on sort de l'espace administrateur (par
+   * exemple la consultation « en tant que » d'un professeur sur
+   * `/dispos?prof=…`) : sans cela, l'index retombe sur le premier onglet, ce
+   * qui émet `selectedIndexChange` et déclenche une navigation vers
+   * `/admin/prompt` — annulant la navigation vers la page du professeur.
+   */
+  private readonly dernierIndexAdmin = signal(1);
+
   /** Index de l'onglet correspondant à la route courante. */
   readonly indexActif = computed(() => {
     const url = this.url();
     const trouve = this.onglets.findIndex((onglet) => url.startsWith(onglet.route));
-    return trouve < 0 ? 0 : trouve;
+    // Hors de l'espace administrateur : on conserve le dernier onglet actif
+    // pour ne pas déclencher de navigation parasite (le bandeau d'onglets ne
+    // doit jamais « voler » la navigation en cours).
+    return trouve < 0 ? this.dernierIndexAdmin() : trouve;
   });
+
+  constructor() {
+    // Mémorise l'onglet de l'espace administrateur courant : il sert de
+    // repli tant que l'on se trouve sur une page extérieure (consultation
+    // d'un professeur).
+    effect(() => {
+      const url = this.url();
+      const trouve = this.onglets.findIndex((onglet) => url.startsWith(onglet.route));
+      if (trouve >= 0) {
+        this.dernierIndexAdmin.set(trouve);
+      }
+    });
+  }
 
   /** Navigation vers l'onglet sélectionné. */
   allerA(index: number): void {

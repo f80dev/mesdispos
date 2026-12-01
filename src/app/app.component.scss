@@ -46,20 +46,19 @@
   display: block;
   width: 100%;
   text-align: center;
-  color: white;
   font-size: 3vw;
 }
 
-.logo {
-  display: block;
-  position: absolute;
-  z-index: 1;
-  top:5vh;
-  left:0;
-  height:300px;
-  width: 100vw;
-  text-align: center;
+// Logo ENSAD : petit, centré, en haut de l'écran (largeur max 20vw).
+.bandeau-logo {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: var(--md-spacing-2);
 }
+
+
+
 
 .splash {
   position: fixed;
@@ -76,6 +75,17 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+
+  // Logo ENSAD : en haut de l'écran, centré, largeur 20vw.
+  .logo-ensad {
+    position: absolute;
+    top: var(--md-spacing-3);
+    left: 50%;
+    transform: translateX(-50%);
+    width: 20vw;
+    height: auto;
+    object-fit: contain;
   }
 }
 

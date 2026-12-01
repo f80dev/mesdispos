@@ -14,11 +14,15 @@
 </main>
 
 @if (splashVisible()) {
-  <div class="splash">
-    <div class="main_title">
+  <div id="splash" class="splash">
+    <img class="logo-ensad" src="logo_ensad.webp" alt="ENSAD" />
+
+    <div class="main_title" [style.color]="settings.color">
       <h1 [style.color]="settings.color">{{settings.appname}}</h1>
-      <small>version {{settings.version}}</small>
+      <div style="margin-top: -40px;">version {{settings.version}}</div>
     </div>
+
+
     @if (settings.splash_screen) {
       <img [src]="settings.splash_screen" alt="" />
     }

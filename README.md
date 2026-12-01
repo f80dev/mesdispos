@@ -20,6 +20,7 @@ journal des décisions techniques est dans [`docs/decisions.md`](./docs/decision
 - [Configuration Firebase (à faire une fois)](#configuration-firebase-à-faire-une-fois)
 - [Créer le premier administrateur](#créer-le-premier-administrateur)
 - [Liste des professeurs (API Oasis)](#liste-des-professeurs-api-oasis)
+- [Rappel des 4 créneaux (popup)](#rappel-des-4-créneaux-popup)
 - [Format du fichier Excel](#format-du-fichier-excel)
 - [Attribution automatique de créneaux (espace administrateur)](#attribution-automatique-de-créneaux-espace-administrateur)
 - [Sauvegarde complète de la base (espace administrateur)](#sauvegarde-complète-de-la-base-espace-administrateur)
@@ -314,6 +315,26 @@ son document de profil :
 > proxy, sinon le navigateur bloque la requête et la liste des professeurs
 > reste vide (l'écran affiche « Liste des professeurs indisponible. Réessayer »,
 > et la saisie libre reste possible).
+
+## Rappel des 4 créneaux (popup)
+
+Un professeur doit retenir **au moins 4 créneaux** pour valider ses
+disponibilités. Tant que ce seuil n'est pas atteint, toute tentative de
+quitter la page `/dispos` est refusée par le garde `dispoMinCreneauxGuard` :
+
+- une **popup temporaire centrée à l'écran** s'ouvre (« Rappel »), avec le
+  nombre de créneaux retenus et un compte à rebours ;
+- **4 secondes plus tard**, la popup se referme et l'application **retourne à
+  la page de connexion** (`/login`) — le cookie « nom seul » est conservé, le
+  professeur retrouve donc sa session et peut continuer ;
+- si le professeur atteint le seuil pendant que la popup est ouverte, elle se
+  referme aussitôt et le retour automatique est annulé ;
+- la fenêtre du navigateur peut toujours être fermée (aucun blocage
+  `beforeunload`) : seule la navigation interne est encadrée.
+
+La popup est rendue par `DisposPageComponent` (`.rappel-voile` / `.rappel-popup`
+en `position: fixed`, centrage flex) ; son état et son minuteur sont portés par
+`RappelService` (`src/app/core/rappel.service.ts`).
 
 ## Format du fichier Excel
 

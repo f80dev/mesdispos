@@ -128,7 +128,7 @@
 
 **Décision :** `creneaux` est lisible par tous (`allow read: if true`, écriture `admin()` seule) ; `users/{uid}/dispos` est accessible selon la branche — `connecte() ? (request.auth.uid == uid) : uidAnonymeValide()` ; `admins` reste en lecture pour le concerné et `allow write: if false` ; le catch-all `match /{document=**} { allow read, write: if false; }` est conservé. La syntaxe officielle n'est pas modifiée hors des deux lignes commentées.
 
-**Conséquences :** ⚠️ **compromis de confidentialité connu** : l'`uid` anonyme est le SHA-256 tronqué à 12 caractères hexadécimaux du prénom normalisé. Il est donc **recalculable** par quiconque connaît (ou devine) le pseudonyme : une personne qui saisit « Pauline » peut calculer `anon_85209162cfd3` et lire — voire écrire — ses créneaux. C'est inhérent au mode sans compte demandé par le cahier (§5). Si la confidentialité des disponibilités devient sensible : remplacer le hash du prénom par un identifiant **aléatoire** (UUID) stocké dans le même cookie `mesdispos_nom` (le cookie reste alors la seule source d'identité, et les partitions restent séparées). Question laissée ouverte à l'humain.
+**Conséquences :** ⚠︝ **compromis de confidentialité connu** : l'`uid` anonyme est le SHA-256 tronqué à 12 caractères hexadécimaux du prénom normalisé. Il est donc **recalculable** par quiconque connaît (ou devine) le pseudonyme : une personne qui saisit « Pauline » peut calculer `anon_85209162cfd3` et lire — voire écrire — ses créneaux. C'est inhérent au mode sans compte demandé par le cahier (§5). Si la confidentialité des disponibilités devient sensible : remplacer le hash du prénom par un identifiant **aléatoire** (UUID) stocké dans le même cookie `mesdispos_nom` (le cookie reste alors la seule source d'identité, et les partitions restent séparées). Question laissée ouverte à l'humain.
 
 ## 2026-10-21 — Aucun index composite requis
 
@@ -731,3 +731,52 @@ Le refus portait **uniquement** sur le document de profil : les disponibilités 
 
 **Consequences :** l URL de consultation est **rejouable et partageable** (rechargement, copier-coller) : la partition lue est toujours restituee. Le nom du professeur consulte n est pas dans l URL (seul l `uid` opaque) : l identite est relue depuis Firestore. La consultation reste volatile pour un administrateur qui **quitte** la page `/dispos` (elle est refermee a la destruction) ; seul un rechargement de la meme URL la retablit. Tests unitaires **ecrits mais non executes** (contrat §3) ; `ng build --configuration=production` passe (exit 0).
 
+
+## 2026-12-01 - Le seuil de 4 creneaux devient un message, plus un blocage de fermeture
+
+**Contexte :** la page `/dispos` bloquait la fermeture de l onglet / le rechargement via `beforeunload` (`preventDefault()` + `returnValue`), tant que le professeur n avait pas retenu 4 creneaux. Le dialogue systeme du navigateur n affiche aucun message contextualise, et le blocage empeche de fermer la fenetre (contrainte d exploitation : un professeur doit pouvoir partir meme s il n a pas fini).
+
+**Decision :**
+
+- le `HostListener(window:beforeunload)` qui empechait la fermeture est **supprime** : la fenetre peut toujours etre fermee ;
+- un rappel **persistant** est affiche sur la page (`.aide-seuil`, `role="status"`) des que le seuil n est pas atteint : � Selectionnez au moins 4 creneaux pour valider vos disponibilites (N / 4). Vous pouvez quitter la page a tout moment. � ;
+- ce rappel n est pas affiche pendant une consultation � en tant que � ni pour une session administratrice (meme regle qu avant) ;
+- la navigation interne reste protegee par `dispoMinCreneauxGuard` (canDeactivate), qui affiche deja le message `MESSAGE_CRENEAUX_INSUFFISANTS` via une snackbar ;
+- le seuil n est exige que si l administration a propose au moins `NB_CRENEAUX_MIN` creneaux (sinon il serait inatteignable) � regle inchangee.
+
+**Consequences :** plus aucune interception de la fermeture de la fenetre ; l information sur le seuil est portee par l affichage de la page (visible avant de partir) et par la snackbar du garde de navigation. Tests unitaires **ecrits mais non executes** (contrat �3) ; `ng build --configuration=production` passe (exit 0).
+
+> **Remplace par** l ADR � Le rappel du seuil de 4 creneaux devient une popup temporaire centree, retour a /login apres 4 s � : le rappel textuel persistant (`.aide-seuil`) et la snackbar du garde ont ete supprimes au profit d une popup centree.
+
+
+## 2026-12-01 - Le rappel du seuil de 4 creneaux devient une popup temporaire centree, retour a /login apres 4 s
+
+**Contexte :** le rappel du seuil minimum etait un texte persistant dans le flux de la page (`.aide-seuil`) et le refus de sortie etait materialise par une snackbar (bas, peu visible sur mobile, facile a louper). La demande est : rappeler les 4 disponibilites dans une **popup temporaire au milieu de l ecran**, puis **retourner a la page de login au bout de 4 secondes**.
+
+**Decision :**
+
+- le rappel textuel persistant (`.aide-seuil`) est **supprime** de la page `/dispos` ;
+- un nouveau service `RappelService` (`src/app/core/rappel.service.ts`) porte l etat de la popup (`visible`, `message`, `secondesRestantes`) et le minuteur ;
+- `dispoMinCreneauxGuard` (canDeactivate de `/dispos`) appelle `RappelService.demander(MESSAGE_CRENEAUX_INSUFFISANTS)` au lieu de la snackbar : la navigation est refusee et la popup s ouvre ;
+- la popup est rendue par `DisposPageComponent` (`.rappel-voile` / `.rappel-popup`, `position: fixed`, centrage flex) � elle occupe le milieu de l ecran a toutes les tailles (375 px comme 1280 px) ;
+- au bout de `DUREE_RAPPEL_MS = 4000` ms, la popup se referme et l application **revient a `/login`** (`RappelService.retournerAuLogin`) ;
+- la navigation de retour contourne le guard : `RappelService.autorisee` vaut `true` pendant le `navigateByUrl`, et `dispoMinCreneauxGuard` laisse alors passer ;
+- si le professeur atteint le seuil pendant que la popup est ouverte, la popup se referme immediatement (le retour automatique est annule) ;
+- la session du professeur n est pas fermee par ce retour : le cookie � nom seul � reste en place, `/login` est donc pre-rempli ;
+- le bouton � Se deconnecter � du header tente d abord la navigation vers `/login` et ne ferme la session (cookie / Firebase) quapres une navigation **reussie** : sinon la deconnexion detruirait la session avant que la popup de rappel ne puisse s afficher.
+
+**Consequences :** le rappel est plus visible (centre de l ecran, contraste fort) mais **temporaire** : le professeur doit retenir au moins 4 creneaux avant de pouvoir quitter la page, sinon il est ramene a `/login` au bout de 4 secondes. Tests unitaires **ecrits mais non executes** (contrat �3) ; `ng build --configuration=production` passe (exit 0).
+
+## 2026-12-01 - Le CSV des professeurs du prompt IA porte le secteur et le nombre maximal de soutenances
+
+**Contexte :** le gabarit `public/template.md` demande a l IA de respecter « au moins 1 professeur du secteur » et « la limite de soutenance indiquee dans la liste des professeurs », mais le CSV `{{csv_liste_dispo}}` ne portait que `login`, `nom`, `prenom`, `nb_creneaux` et `disponibilites` : ces deux informations etaient absentes du prompt.
+
+**Decision :**
+
+- le CSV des professeurs gagne deux colonnes : `secteur` (entre `prenom` et `max_soutenance`) et `max_soutenance` (nombre maximal de soutenances) ;
+- le secteur et la capacite sont lus sur le document de profil `users/{uid}` (`secteur`, `max_soutenance`) ;
+- si `users/{uid}.secteur` est absent, le secteur est complete par l **annuaire des enseignants** (`ProfService`, `profs.xlsx` ou API Oasis), recherche par `login` ; l annuaire est **facultatif** : son echec ne bloque pas la generation du prompt ;
+- `max_soutenance` n est retenu que s il s agit d un nombre fini ; sinon la cellule reste vide ;
+- le gabarit `public/template.md` mentionne desormais explicitement le secteur et le nombre maximal de soutenances.
+
+**Consequences :** l IA peut desormaisVerifier la contrainte de secteur et la limite d encadrement sans donnees supplementaires. Une nouvelle colonne modifie le format du CSV : les consumers qui lisaient les colonnes par position doivent lire par en-tete. Tests unitaires **ecrits mais non executes** (contrat §3) ; `ng build --configuration=production` passe (exit 0).
