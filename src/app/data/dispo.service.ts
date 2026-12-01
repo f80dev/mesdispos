@@ -112,6 +112,8 @@ export class DispoService {
 
   private arret: Abonnement | null = null;
   private readonly sequences = new Map<string, number>();
+  /** Dernier compteur `nbDispos` écrit dans `users/{uid}` (`null` = jamais écrit). */
+  private compteurEcrit: number | null = null;
 
   /**
    * Abonne `dispos` à `onSnapshot(users/{uid}/dispos)` (F4 multi-appareil).
@@ -142,6 +144,9 @@ export class DispoService {
         this.dispos.set(trierCreneaux(liste));
         this.chargement.set(false);
         this.erreur.set(null);
+        // Compteur de participation : il permet d'afficher le nombre de
+        // professeurs ayant déclaré au moins une disponibilité.
+        void this.majCompteur(uid, liste.length);
       },
       (raison) => {
         this.chargement.set(false);
@@ -190,6 +195,8 @@ export class DispoService {
       } else {
         await this.backend.deleteDispo(uid, creneau.id);
       }
+      // Compteur de participation (écriture incrémentale : `merge`).
+      void this.majCompteur(uid, this.dispos().length);
     } catch (e) {
       // Rollback : on annule l'effet optimiste si aucune action plus récente
       // n'a pris le relais sur ce créneau.
@@ -204,6 +211,35 @@ export class DispoService {
       if (this.sequences.get(creneau.id) === sequence) {
         this.marquerEnCours(creneau.id, false);
       }
+    }
+  }
+
+  /**
+   * Écrit le nombre de disponibilités déclarées dans `users/{uid}.nbDispos`.
+   *
+   * Ce compteur **dénormalisé** permet d'afficher, sur la page `/dispos`, le
+   * nombre de professeurs ayant déclaré au moins une disponibilité, sans
+   * lire les sous-collections `dispos` des autres partitions (réservées à leur
+   * titulaire par `firestore.rules`).
+   *
+   * L'écriture est **incrémentale** (`merge`) : elle ne touche pas à
+   * l'identité du profil. Un échec n'est pas bloquant — la déclaration de
+   * disponibilités reste valide.
+   */
+  private async majCompteur(uid: string, nombre: number): Promise<void> {
+    if (this.compteurEcrit === nombre) {
+      return;
+    }
+    // Aucune écriture « à zéro » au premier chargement : on ne crée pas de
+    // fiche de profil pour un professeur qui n'a rien déclaré.
+    if (nombre === 0 && this.compteurEcrit === null) {
+      return;
+    }
+    try {
+      await this.backend.setProfil(uid, { nbDispos: nombre });
+      this.compteurEcrit = nombre;
+    } catch (e) {
+      console.warn('[MesDispos] Mise à jour du compteur de participations impossible :', e);
     }
   }
 

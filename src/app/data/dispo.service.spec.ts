@@ -175,6 +175,19 @@ describe('DispoService (F4 — sélection immédiate)', () => {
     expect(service.estEnCours(CRENEAU.id)).toBe(true);
   });
 
+  it('met à jour le compteur de participation (nbDispos)', async () => {
+    const setProfil = backend.setProfil as unknown as ReturnType<typeof vi.fn>;
+
+    await service.basculer(CRENEAU);
+    expect(setProfil).toHaveBeenCalledWith('anon_85209162cfd3', { nbDispos: 1 });
+
+    await service.basculer(AUTRE_CRENEAU);
+    expect(setProfil).toHaveBeenLastCalledWith('anon_85209162cfd3', { nbDispos: 2 });
+
+    await service.basculer(AUTRE_CRENEAU);
+    expect(setProfil).toHaveBeenLastCalledWith('anon_85209162cfd3', { nbDispos: 1 });
+  });
+
   it('compte les disponibilités en temps réel', async () => {
     expect(service.nombreRetenus()).toBe(0);
     await service.basculer(CRENEAU);

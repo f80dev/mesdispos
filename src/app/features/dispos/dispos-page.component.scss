@@ -26,6 +26,24 @@
   min-width: 0;
 }
 
+// Bandeau « consultation en tant que » (administrateur).
+.bandeau-consultation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--md-spacing-2);
+  padding: var(--md-spacing-2) var(--md-spacing-3);
+  border-radius: var(--app-corner-medium);
+  background: var(--app-surface-container-high);
+  color: var(--app-on-surface);
+  font: var(--app-type-body-medium);
+
+  button {
+    margin-left: auto;
+    min-height: 48px;
+  }
+}
+
 .section {
   display: flex;
   flex-direction: column;
@@ -34,10 +52,27 @@
   min-width: 0;
 }
 
+// Section « Participation » : un compteur lisible, sans chrome décoratif.
+.section-participation {
+  flex: 0 0 auto;
+  gap: var(--md-spacing-1);
+}
+
+.participation {
+  margin: 0;
+  font: var(--app-type-body-medium);
+  color: var(--app-on-surface-variant);
+
+  strong {
+    color: var(--app-on-surface);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
 // Section du calendrier : elle occupe la hauteur restante de la page.
 .section-calendrier {
   flex: 1 1 auto;
-  margin-top:-40px;
+  margin-top: -40px;
   min-height: 0;
 }
 
@@ -129,6 +164,13 @@
   margin: 0;
   font: var(--app-type-body-small);
   color: var(--app-on-surface-variant);
+}
+
+// Rappel du seuil minimal de créneaux (blocage de la sortie de la page).
+.aide-seuil {
+  margin: 0;
+  font: var(--app-type-body-small);
+  color: var(--app-error);
 }
 
 .etat-erreur {

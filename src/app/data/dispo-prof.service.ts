@@ -54,6 +54,12 @@ export interface ProfDispo {
    * en anglais** (préférence enregistrée dans `users/{uid}.soutenanceAnglais`).
    */
   readonly soutenanceAnglais?: boolean;
+  /**
+   * Capacité d'encadrement : nombre maximal de soutenances que le professeur
+   * peut suivre (champ `users/{uid}.max_soutenance`, renseigné par
+   * l'administrateur). `undefined` : capacité non renseignée.
+   */
+  readonly maxSoutenance?: number;
   /** Disponibilités déclarées, triées date puis heure. */
   readonly dispos: readonly Dispo[];
 }
@@ -61,6 +67,15 @@ export interface ProfDispo {
 /** Champ texte brut, nettoyé (`''` si absent ou non textuel). */
 function texte(brut: unknown): string {
   return typeof brut === 'string' ? brut.trim() : '';
+}
+
+/**
+ * Capacité d'encadrement lue dans `users/{uid}.max_soutenance`.
+ * `undefined` si le champ est absent ou n'est pas un nombre fini.
+ */
+function maxSoutenanceDe(data: Record<string, unknown>): number | undefined {
+  const valeur = data['max_soutenance'];
+  return typeof valeur === 'number' && Number.isFinite(valeur) ? valeur : undefined;
 }
 
 /**
@@ -106,6 +121,7 @@ export function regrouperDisposParProf(
     const prenom = texte(data['prenom']) || texte(premier?.prenom);
     const nomComplet = [prenom, nom].filter(Boolean).join(' ') || login || 'Professeur';
     const email = texte(data['email']) || texte(data['mail']) || undefined;
+    const maxSoutenance = maxSoutenanceDe(data);
     resultat.push({
       uid,
       login,
@@ -116,6 +132,7 @@ export function regrouperDisposParProf(
       ...(typeof data['soutenanceAnglais'] === 'boolean'
         ? { soutenanceAnglais: data['soutenanceAnglais'] }
         : {}),
+      ...(maxSoutenance !== undefined ? { maxSoutenance } : {}),
       dispos: trierCreneaux(liste),
     });
   }
@@ -131,6 +148,7 @@ export function regrouperDisposParProf(
     const prenom = texte(data['prenom']);
     const nomComplet = [prenom, nom].filter(Boolean).join(' ') || login || 'Professeur';
     const email = texte(data['email']) || texte(data['mail']) || undefined;
+    const maxSoutenance = maxSoutenanceDe(data);
     resultat.push({
       uid,
       login,
@@ -141,6 +159,7 @@ export function regrouperDisposParProf(
       ...(typeof data['soutenanceAnglais'] === 'boolean'
         ? { soutenanceAnglais: data['soutenanceAnglais'] }
         : {}),
+      ...(maxSoutenance !== undefined ? { maxSoutenance } : {}),
       dispos: [],
     });
   }
@@ -220,5 +239,52 @@ export class DispoProfService {
   /** Bouton « Réessayer ». */
   recharger(): void {
     void this.charger();
+  }
+
+  /**
+   * Renseigne (ou efface) la capacité d'encadrement d'un professeur :
+   * `users/{uid}.max_soutenance`.
+   *
+   * L'écriture est **incrémentale** (`setDoc` en mode `merge`) : l'identité du
+   * professeur (`login`, `nom`, `prénom`) et ses préférences ne sont jamais
+   * écrasées.
+   *
+   * La mise à jour est **optimiste** : le signal `profs` reflète immédiatement
+   * la nouvelle valeur ; en cas d'échec, la valeur précédente est restaurée
+   * (rollback).
+   *
+   * @param uid partition Firestore du professeur (`users/{uid}`).
+   * @param valeur capacité maximale, ou `null` pour effacer le champ.
+   * @returns `true` si l'écriture a abouti, `false` sinon (après rollback).
+   */
+  async definirMaxSoutenance(uid: string, valeur: number | null): Promise<boolean> {
+    if (!this.backend.configure) {
+      return false;
+    }
+    const precedent = this.profs().find((prof) => prof.uid === uid);
+    const precedente = precedent?.maxSoutenance;
+    const applique = (nouvelle: number | undefined): void => {
+      this.profs.set(
+        this.profs().map((prof) =>
+          prof.uid === uid
+            ? nouvelle === undefined
+              ? { ...prof, maxSoutenance: undefined }
+              : { ...prof, maxSoutenance: nouvelle }
+            : prof,
+        ),
+      );
+    };
+    applique(valeur ?? undefined);
+    try {
+      await this.backend.setProfil(uid, {
+        max_soutenance: valeur,
+        updatedAt: Date.now(),
+      });
+      return true;
+    } catch (e) {
+      console.warn('[MesDispos] Écriture de la capacité « max soutenance » impossible :', e);
+      applique(precedente);
+      return false;
+    }
   }
 }

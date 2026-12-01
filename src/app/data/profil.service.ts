@@ -70,9 +70,13 @@ export function versProfil(data: Record<string, unknown> | null | undefined): Pr
   const prenom = typeof data['prenom'] === 'string' ? data['prenom'].trim() : '';
   const ang = data['soutenanceAnglais'];
   const angConnu = typeof ang === 'boolean';
+  const nbDispos = data['nbDispos'];
+  const nbConnu = typeof nbDispos === 'number' && Number.isFinite(nbDispos);
+  const maxSoutenance = data['max_soutenance'];
+  const maxConnu = typeof maxSoutenance === 'number' && Number.isFinite(maxSoutenance);
   const email = typeof data['email'] === 'string' ? data['email'].trim() : '';
   const statut = typeof data['statut'] === 'string' ? data['statut'].trim() : '';
-  if (!login && !nom && !prenom && !angConnu && !email && !statut) {
+  if (!login && !nom && !prenom && !angConnu && !email && !statut && !nbConnu && !maxConnu) {
     return null;
   }
   const maj = data['updatedAt'];
@@ -83,6 +87,8 @@ export function versProfil(data: Record<string, unknown> | null | undefined): Pr
     ...(email ? { email } : {}),
     ...(statut ? { statut } : {}),
     ...(angConnu ? { soutenanceAnglais: ang } : {}),
+    ...(nbConnu ? { nbDispos } : {}),
+    ...(maxConnu ? { maxSoutenance } : {}),
     updatedAt: typeof maj === 'number' && Number.isFinite(maj) ? maj : 0,
   };
 }

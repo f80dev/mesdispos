@@ -17,7 +17,11 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
 import { ErreurImport, ExcelImportService, MESSAGE_FORMAT } from '../../data/excel-import.service';
-import { ProfsImportService, type ResultatImportProfs } from '../../data/profs-import.service';
+import {
+  ProfsImportService,
+  maxSoutenanceDepuisStatut,
+  type ResultatImportProfs,
+} from '../../data/profs-import.service';
 import type { LigneProfImport } from '../../data/prof.service';
 import { BackupService, MESSAGE_BACKUP_ECHEC } from '../../core/backup.service';
 import { ComposantAdmin } from '../../core/composant-admin';
@@ -382,6 +386,14 @@ export class ImportComponent extends ComposantAdmin implements OnDestroy {
   /** Nom affichable d'une ligne de professeurs (rappel dans la liste des erreurs). */
   nomLigneProf(ligne: LigneProfImport): string {
     return [ligne.prenom, ligne.nom].filter(Boolean).join(' ') || ligne.login;
+  }
+
+  /**
+   * Capacité d'encadrement par défaut déduite du statut de la ligne
+   * (`MI-T` → 3, sinon 5) : c'est la valeur qui sera écrite à l'import.
+   */
+  maxSoutenanceLigne(ligne: LigneProfImport): number {
+    return maxSoutenanceDepuisStatut(ligne.statut);
   }
 
   /** Affiche la confirmation avant la suppression de tous les créneaux. */

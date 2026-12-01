@@ -1,20 +1,33 @@
 <!--
-  Mobile: groupe de boutons radio « Oui / Non » en tête, puis la liste des
-            « Créneaux disponibles » et le calendrier des
-            « Mes disponibilités (N) » — une colonne, lignes ≥ 48 px.
-  Desktop: groupe de boutons radio en haut, puis liste des créneaux disponibles au-dessus du
-            calendrier de vos disponibilités, largeur max 1100 px.
+  Mobile: groupe de boutons radio « Oui / Non » en tête, puis le compteur de
+            participation, puis la liste des « Créneaux disponibles » et le
+            calendrier des « Mes disponibilités (N) » — une colonne, lignes ≥ 48 px.
+  Desktop: groupe de boutons radio en haut, puis compteur de participation,
+            liste des créneaux disponibles au-dessus du calendrier de vos
+            disponibilités, largeur max 1100 px.
 -->
 @if (chargement()) {
   <mat-progress-bar mode="indeterminate" aria-label="Chargement des créneaux" />
 }
 
 <div class="page">
+  @if (enConsultation()) {
+    <section class="bandeau-consultation" role="status">
+      <mat-icon aria-hidden="true">visibility</mat-icon>
+      <span>
+        Consultation des disponibilités de <strong>{{ nomConsultation() }}</strong>
+      </span>
+      <button matButton="outlined" type="button" (click)="quitterConsultation()">
+        <mat-icon aria-hidden="true">arrow_back</mat-icon>
+        Revenir à mes disponibilités
+      </button>
+    </section>
+  }
 
   <section class="section section-preferences" aria-labelledby="titre-preferences">
     <h2 id="titre-retenus" class="titre-section">
       <mat-icon aria-hidden="true">record_voice_over</mat-icon>
-      Pouvez vous suivre des soutenances en anglais ?
+      Pouvez-vous lire et suivre des soutenances en anglais ?
     </h2>
 
     <mat-radio-group
@@ -29,12 +42,20 @@
     </mat-radio-group>
   </section>
 
+
+
   <section class="section section-calendrier" aria-labelledby="titre-retenus">
     <h2 id="titre-retenus" class="titre-section">
       <mat-icon aria-hidden="true">calendar_month</mat-icon>
       Calendrier de vos disponibilités
       <span class="compteur">({{ nombreRetenus() }} / {{ creneauxDuCalendrier().length }})</span>
     </h2>
+
+    <p class="participation">
+      <strong>{{ nombreRepondants() }}</strong> professeur(s) sur
+      <strong>{{ nombreProfesseurs() }}</strong> ont déclaré leurs disponibilités.
+    </p>
+
 
     @if (erreur(); as message) {
       <div class="etat-erreur" role="alert">

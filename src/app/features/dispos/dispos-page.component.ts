@@ -1,16 +1,32 @@
-import { Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
+import {
+  Component,
+  HostListener,
+  OnDestroy,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatRadioChange, MatRadioModule } from '@angular/material/radio';
+import { ActivatedRoute, Router } from '@angular/router';
+
+import { ROUTES } from '../../app.routes';
 
 import { CreneauCardComponent } from './creneau-card.component';
 import { CreneauCalendarComponent } from './creneau-calendar.component';
 import { AuthService } from '../../core/auth.service';
+import { NB_CRENEAUX_MIN } from '../../core/dispo.guard';
 import { NotifService } from '../../core/notif.service';
 import { CreneauService } from '../../data/creneau.service';
 import { DispoService } from '../../data/dispo.service';
 import { ProfilService } from '../../data/profil.service';
+import { StatistiquesService } from '../../data/statistiques.service';
 import { DateGroupPipe } from '../../layout/date-group.pipe';
 import { grouperParJour } from '../../shared/date.util';
 import type { Creneau } from '../../data/models';
@@ -37,10 +53,20 @@ export class DisposPageComponent implements OnDestroy {
   private readonly dispoService = inject(DispoService);
   private readonly auth = inject(AuthService);
   private readonly notif = inject(NotifService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   /** Profil du professeur (identité + préférence « soutenance en anglais »). */
   private readonly profilService = inject(ProfilService);
 
+  /** Compteurs globaux de participation (temps réel). */
+  private readonly statistiques = inject(StatistiquesService);
+
+  /** Nombre total de professeurs connus de l'application. */
+  readonly nombreProfesseurs = this.statistiques.total;
+
+  /** Nombre de professeurs ayant déclaré au moins une disponibilité. */
+  readonly nombreRepondants = this.statistiques.repondants;
   /**
    * Préférence « peut suivre des soutenances en anglais » : lue dans
    * `users/{uid}.soutenanceAnglais` (document de profil).
@@ -78,6 +104,30 @@ export class DisposPageComponent implements OnDestroy {
   /** Compteur temps réel « Mes disponibilités (N) » (F3). */
   readonly nombreRetenus = this.dispoService.nombreRetenus;
 
+  /**
+   * Consultation « en tant que » : professeur dont les disponibilités sont
+   * ouvertes depuis l'espace administrateur (clic sur son nom dans le module
+   * « disponibilités des professeurs »).
+   */
+  readonly consultation = this.auth.consultation;
+
+  /** `true` lorsqu'une consultation « en tant que » est ouverte. */
+  readonly enConsultation = computed(() => this.consultation() !== null);
+
+  /** Nom du professeur consulté (`null` hors consultation). */
+  readonly nomConsultation = computed(() => this.consultation()?.nomComplet ?? '');
+
+  /**
+   * `uid` du professeur consulté, lu dans l'URL (`?prof=<uid>`).
+   *
+   * `null` hors consultation : l'utilisateur consulte ses propres
+   * disponibilités.
+   */
+  readonly uidConsulte = toSignal(
+    this.route.queryParamMap.pipe(map((params) => params.get('prof'))),
+    { initialValue: null },
+  );
+
   /** Compteur temps réel « Créneaux disponibles (N) ». */
   readonly nombreDisponibles = computed(() => this.dispoService.disponibles().length);
 
@@ -91,16 +141,51 @@ export class DisposPageComponent implements OnDestroy {
 
   constructor() {
     this.creneauxService.ecouter();
-    this.dispoService.ecouter();
+    this.statistiques.ecouter();
     effect(() => {
       const preference = this.profilService.profil()?.soutenanceAnglais;
       this.choixAnglais.set(preference === true ? 'oui' : preference === false ? 'non' : '');
+    });
+    // Consultation « en tant que » : la partition lue change, on réécoute
+    // les disponibilités du professeur consulté.
+    effect(() => {
+      const consultation = this.auth.consultation();
+      // Session administratrice sans consultation ouverte : on n'écoute
+      // encore aucune partition — la consultation est d'abord rétablie à
+      // partir de l'URL (`?prof=<uid>`), puis l'écoute suit.
+      if (!consultation && this.auth.sessionAdmin()) {
+        return;
+      }
+      untracked(() => this.dispoService.ecouter());
+    });
+    // L'identifiant du professeur consulté est porté par l'URL
+    // (`/dispos?prof=<uid>`) : la consultation est restaurée à partir de lui
+    // (rechargement de page, lien partagé).
+    effect(() => {
+      const uid = this.uidConsulte();
+      if (!uid) {
+        return;
+      }
+      // La consultation « en tant que » est réservée à l'administrateur :
+      // un professeur ne consulte que ses propres disponibilités.
+      if (!this.auth.sessionAdmin()) {
+        return;
+      }
+      if (this.auth.consultation()?.uid === uid) {
+        return;
+      }
+      untracked(() => void this.ouvrirConsultation(uid));
     });
   }
 
   ngOnDestroy(): void {
     this.creneauxService.arreter();
     this.dispoService.arreter();
+    this.statistiques.arreter();
+    // Consultation administrateur refermée dès que l'on quitte la page.
+    if (this.auth.sessionAdmin()) {
+      this.auth.arreterConsultation();
+    }
   }
 
   /** F4 — le clic EST l'enregistrement : mise à jour optimiste + écriture immédiate. */
@@ -108,9 +193,64 @@ export class DisposPageComponent implements OnDestroy {
     void this.dispoService.basculer(creneau);
   }
 
+  /**
+   * Ouvre la consultation « en tant que » à partir de l'`uid` porté par
+   * l'URL. L'identité du professeur est relue depuis `users/{uid}`.
+   */
+  async ouvrirConsultation(uid: string): Promise<void> {
+    await this.auth.consulterParUid(uid);
+  }
+
+  /**
+   * Referme la consultation « en tant que » : on revient à ses propres
+   * disponibilités — ou à l'espace administrateur si l'on est administrateur.
+   */
+  async quitterConsultation(): Promise<void> {
+    this.auth.arreterConsultation();
+    if (this.auth.sessionAdmin()) {
+      await this.router.navigateByUrl(ROUTES.adminDispos);
+      return;
+    }
+    // L'identifiant du professeur retiré de l'URL : on consulte de nouveau
+    // ses propres disponibilités.
+    await this.router.navigate([ROUTES.dispos], { queryParams: {} });
+    this.dispoService.ecouter();
+  }
+
   estEnCours(creneauId: string): boolean {
     return this.dispoService.estEnCours(creneauId);
   }
+
+  /**
+   * Fermeture de l'onglet / rechargement de la page : bloqué tant que le
+   * professeur n'a pas retenu au moins `NB_CRENEAUX_MIN` créneaux (même règle
+   * que `dispoMinCreneauxGuard`).
+   */
+  @HostListener('window:beforeunload', ['$event'])
+  avantUnload(evenement: BeforeUnloadEvent): void {
+    // Consultation « en tant que » : aucun blocage de sortie pour l'admin.
+    if (this.enConsultation() || this.auth.sessionAdmin()) {
+      return;
+    }
+    if (!this.seuilAtteint()) {
+      evenement.preventDefault();
+      evenement.returnValue = '';
+    }
+  }
+
+  /**
+   * `true` quand le professeur a retenu assez de créneaux pour quitter la
+   * page. Le seuil n'est exigé que si l'administration a proposé au moins
+   * `NB_CRENEAUX_MIN` créneaux (sinon il serait inatteignable).
+   */
+  readonly seuilAtteint = computed(
+    () =>
+      this.creneauxDuCalendrier().length < NB_CRENEAUX_MIN ||
+      this.nombreRetenus() >= NB_CRENEAUX_MIN,
+  );
+
+  /** Nombre minimal de créneaux à retenir pour quitter la page. */
+  readonly seuilMinimum = NB_CRENEAUX_MIN;
 
   /** Bouton « Réessayer » de l'état d'erreur (F3). */
   reessayerLecture(): void {

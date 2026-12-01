@@ -7,6 +7,7 @@ import { DisposPageComponent } from './dispos-page.component';
 import { CreneauCalendarComponent } from './creneau-calendar.component';
 import { CreneauService } from '../../data/creneau.service';
 import { DispoService } from '../../data/dispo.service';
+import { StatistiquesService } from '../../data/statistiques.service';
 import { grouperParJour } from '../../shared/date.util';
 import type { Creneau } from '../../data/models';
 
@@ -54,10 +55,18 @@ class FauxDispoService {
   readonly idsSelectionnes = computed<ReadonlySet<string>>(() => new Set(this.retenusIds()));
 }
 
+class FauxStatistiquesService {
+  readonly total = computed(() => 12);
+  readonly repondants = computed(() => 5);
+  readonly ecouter = vi.fn();
+  readonly arreter = vi.fn();
+}
+
 describe('DisposPageComponent (F3 / F4)', () => {
   let fixture: ComponentFixture<DisposPageComponent>;
   let creneaux: FauxCreneauService;
   let dispo: FauxDispoService;
+  let statistiques: FauxStatistiquesService;
 
   function titreSection(id: string): string {
     const titre = fixture.nativeElement.querySelector(`#${id}`) as HTMLElement | null;
@@ -73,12 +82,14 @@ describe('DisposPageComponent (F3 / F4)', () => {
   beforeEach(async () => {
     creneaux = new FauxCreneauService();
     dispo = new FauxDispoService();
+    statistiques = new FauxStatistiquesService();
 
     await TestBed.configureTestingModule({
       imports: [DisposPageComponent],
       providers: [
         { provide: CreneauService, useValue: creneaux },
         { provide: DispoService, useValue: dispo },
+        { provide: StatistiquesService, useValue: statistiques },
       ],
     }).compileComponents();
 
@@ -106,12 +117,8 @@ describe('DisposPageComponent (F3 / F4)', () => {
     fixture.detectChanges();
 
     const sections = [...fixture.nativeElement.querySelectorAll('section.section')];
-    const indexDisponibles = sections.findIndex((s) =>
-      s.querySelector('#titre-disponibles'),
-    );
-    const indexCalendrier = sections.findIndex((s) =>
-      s.querySelector('#titre-retenus'),
-    );
+    const indexDisponibles = sections.findIndex((s) => s.querySelector('#titre-disponibles'));
+    const indexCalendrier = sections.findIndex((s) => s.querySelector('#titre-retenus'));
 
     expect(indexDisponibles).toBeGreaterThanOrEqual(0);
     expect(indexCalendrier).toBeGreaterThan(indexDisponibles);
@@ -202,5 +209,13 @@ describe('DisposPageComponent (F3 / F4)', () => {
   it('regroupe les disponibilités de la même façon que le service', () => {
     // Garde-fou : la page ne fait que consommer les `computed` du service.
     expect(grouperParJour(dispo.disponibles())).toHaveLength(1);
+  });
+
+  it('affiche le nombre de répondants et le nombre total de professeurs', () => {
+    fixture.detectChanges();
+    const textes = fixture.nativeElement.textContent as string;
+    expect(textes).toContain('5');
+    expect(textes).toContain('12');
+    expect(textes).toContain('ont déclaré au moins une disponibilité');
   });
 });

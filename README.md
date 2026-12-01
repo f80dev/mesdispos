@@ -275,6 +275,37 @@ inaccessibles aux tiers.
 > Un enseignant recruté après cette année ne figure pas dans la liste : il
 > utilise alors la saisie libre.
 
+### Capacité d'encadrement (`max_soutenance`)
+
+Le nombre maximal de soutenances qu'un professeur peut suivre est stocké dans
+son document de profil :
+
+```jsonc
+// users/anon_1a2b3c4d5e6f
+{
+  "max_soutenance": 3, // nombre entier ≥ 0 ; absent = capacité non renseignée
+}
+```
+
+- la saisie se fait dans le module **« Disponibilités des professeurs »**
+  (`/admin/dispos`), colonne **« Max soutenances »** : un champ numérique par
+  ligne, enregistré à la sortie du champ. Une valeur vide efface la capacité ;
+  une valeur négative ou non entière est refusée ;
+- l'écriture est **optimiste** (la ligne change immédiatement) et **restaurée**
+  en cas d'échec, avec un message d'erreur ;
+- le champ est **réservé à l'administrateur** dans `firestore.rules` : un
+  professeur ne peut pas gonfler lui-même sa capacité. ⚠️ cette restriction
+  suppose un **redéploiement des règles**
+  (`firebase deploy --only firestore:rules`) ;
+- le champ n'est **ni saisi ni affiché** par les professeurs sur `/dispos` ;
+- à l'**import de `profs.xlsx`**, la capacité est **pré-remplie d'après le statut**
+  de la ligne : **3 soutenances si `MI-T`** (mi-temps), **5 sinon** (`TP` ou
+  statut absent). La comparaison ignore la casse, les espaces et les tirets bas.
+  Une capacité déjà enregistrée en base n'est jamais écrasée par l'import : la
+  valeur importée reste une **valeur par défaut**, modifiable ensuite dans
+  `/admin/dispos`. La colonne « Max soutenances » de la prévisualisation
+  d'import affiche la valeur qui sera écrite.
+
 > ⚠️ **CORS — action requise de l'humain.** Le proxy `proxyensad.af10.fr`
 > n'autorise aujourd'hui que les origines `https://planning.ensad.fr` et
 > `http://localhost:4200`. Il faut **ajouter l'origine de déploiement de

@@ -91,7 +91,8 @@ test('parcours complet : prénom → sélection → rechargement → créneau re
   await page.getByLabel('Prénom').fill('Pauline');
   await page.getByRole('button', { name: 'Continuer' }).click();
 
-  await expect(page).toHaveURL(/\/dispos$/);
+  // L'identifiant du professeur est porté par l'URL.
+  await expect(page).toHaveURL(/\/dispos\?prof=/);
   await expect(page.getByRole('heading', { name: /Mes disponibilités/ })).toBeVisible();
 
   const carte = page.getByRole('button', { name: /Disponible .* 8 h 45/ });
@@ -114,17 +115,17 @@ test('parcours complet : prénom → sélection → rechargement → créneau re
 test('la session par cookie permet de recharger sans repasser par /login', async ({ page }) => {
   await page.getByLabel('Prénom').fill('Pauline');
   await page.getByRole('button', { name: 'Continuer' }).click();
-  await expect(page).toHaveURL(/\/dispos$/);
+  await expect(page).toHaveURL(/\/dispos(\?|$)/);
 
   await page.goto('/');
-  await expect(page).toHaveURL(/\/dispos$/);
+  await expect(page).toHaveURL(/\/dispos(\?|$)/);
   await expect(page.getByRole('button', { name: 'Se déconnecter' })).toBeVisible();
 });
 
 test('aucun débordement horizontal à 375 px', async ({ page }, testInfo) => {
   await page.getByLabel('Prénom').fill('Pauline');
   await page.getByRole('button', { name: 'Continuer' }).click();
-  await expect(page).toHaveURL(/\/dispos$/);
+  await expect(page).toHaveURL(/\/dispos(\?|$)/);
 
   const largeur = await page.evaluate(
     () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,

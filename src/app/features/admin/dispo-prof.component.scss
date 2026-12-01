@@ -119,6 +119,28 @@
   min-width: 140px;
 }
 
+.col-max-soutenance {
+  width: 170px;
+}
+
+.curseur-max {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.slider-max {
+  flex: 1 1 auto;
+  min-width: 100px;
+}
+
+.valeur-max {
+  min-width: 24px;
+  text-align: right;
+  font: var(--app-type-label-large);
+  color: var(--app-on-surface);
+}
+
 .col-mail {
   width: 120px;
 }
@@ -126,6 +148,25 @@
 .nom-prof {
   display: inline-block;
   font: var(--app-type-body-medium);
+}
+
+// Nom cliquable : ouvre les disponibilités du professeur (consultation
+// « en tant que »), comme un choix dans la liste de la page de connexion.
+.lien-prof {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--app-primary);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.lien-prof:hover,
+.lien-prof:focus-visible {
+  color: var(--app-on-surface);
 }
 
 .login {

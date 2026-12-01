@@ -1,8 +1,9 @@
 <!--
   Mobile  : tableau des professeurs au-dessus du calendrier, défilement
             horizontal maîtrisé, cibles tactiles ≥ 48 px.
-  Desktop : tableau pleine largeur (planning | professeur | créneaux | secteur
-            | mail) au-dessus du calendrier, largeur max 1100 px.
+  Desktop : tableau pleine largeur (planning | professeur | créneaux | max
+            soutenances | secteur | mail) au-dessus du calendrier, largeur max
+            1100 px.
 -->
 <section class="page">
   <mat-accordion>
@@ -40,10 +41,20 @@
             [disabled]="exportEnCours() || profsExport().length === 0"
           >
             <mat-icon aria-hidden="true">download</mat-icon>
-            Exporter le planning (Excel)
+            Exporter le planning
+          </button>
+          <button
+            matButton="outlined"
+            type="button"
+            (click)="copierMailsSansDispo()"
+            [disabled]="mailsSansDispo().length === 0"
+            matTooltip="Copier les adresses des professeurs n'ayant aucune disponibilité"
+          >
+            <mat-icon aria-hidden="true">content_copy</mat-icon>
+            Copier les mails sans disponibilité
           </button>
           <span class="compteur">
-            {{ nombreCoches() }} professeur(s) coché(s) — {{ nombreEvenements() }} disponibilité(s)
+            {{ nombreCoches() }} professeur(s) coché(s)
           </span>
         </div>
 
@@ -75,6 +86,14 @@
                       }}</mat-icon>
                     </button>
                   </th>
+                  <th scope="col" class="col-max-soutenance" [attr.aria-sort]="ariaSort('max')">
+                    <button type="button" class="entete-tri" (click)="trier('max')">
+                      Max soutenances
+                      <mat-icon class="icone-tri" aria-hidden="true">{{
+                        iconeTri('max')
+                      }}</mat-icon>
+                    </button>
+                  </th>
                   <th scope="col" class="col-secteur" [attr.aria-sort]="ariaSort('secteur')">
                     <button type="button" class="entete-tri" (click)="trier('secteur')">
                       Secteur
@@ -83,6 +102,7 @@
                       }}</mat-icon>
                     </button>
                   </th>
+                  @if (settings.show_mail) {
                   <th scope="col" class="col-mail" [attr.aria-sort]="ariaSort('mail')">
                     <button type="button" class="entete-tri" (click)="trier('mail')">
                       Mail
@@ -91,6 +111,7 @@
                       }}</mat-icon>
                     </button>
                   </th>
+                  }
                 </tr>
               </thead>
               <tbody>
@@ -106,7 +127,16 @@
                       />
                     </td>
                     <td class="col-prof">
-                      <span class="nom-prof">{{ prof.nomComplet }}</span>
+                      <button
+                        type="button"
+                        class="nom-prof lien-prof"
+                        (click)="ouvrirDisponibilites(prof)"
+                        [attr.aria-label]="
+                          'Ouvrir les disponibilités de ' + prof.nomComplet
+                        "
+                      >
+                        {{ prof.nomComplet }}
+                      </button>
                       @if (prof.soutenanceAnglais) {
                         <span
                           class="badge-anglais"
@@ -118,7 +148,34 @@
                     <td class="col-nombre">
                       <span class="nombre">{{ nombreCreneauxPlannifies(prof) }}</span>
                     </td>
+                    <td class="col-max-soutenance">
+                      <div class="curseur-max">
+                        <mat-slider
+                          class="slider-max"
+                          [min]="0"
+                          [max]="maxSoutenanceAutorise"
+                          [step]="1"
+                          discrete
+                          [disabled]="enregistrementEnCours().has(prof.uid)"
+                          [attr.aria-label]="
+                            'Nombre maximal de soutenances pour ' + prof.nomComplet
+                          "
+                        >
+                          <input
+                            matSliderThumb
+                            [value]="valeurMax(prof)"
+                            [attr.aria-label]="
+                              'Nombre maximal de soutenances pour ' + prof.nomComplet
+                            "
+                            (valueChange)="surBrouillonMax(prof, $event)"
+                          />
+                        </mat-slider>
+                        <span class="valeur-max">{{ valeurMax(prof) }}</span>
+                      </div>
+                    </td>
                     <td class="col-secteur">{{ secteur(prof) }}</td>
+
+                    @if (settings.show_mail) {
                     <td class="col-mail">
                       @if (lienMail(prof); as lien) {
                         <a matButton="outlined" class="bouton-mail" [href]="lien">
@@ -129,6 +186,7 @@
                         <span class="sans-mail">—</span>
                       }
                     </td>
+                    }
                   </tr>
                 }
               </tbody>

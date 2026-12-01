@@ -52,9 +52,21 @@ service cloud.firestore {
     // planification (AutoPlanning) et le profil ne contient que l'identité
     // minimale. L'écriture est réservée à son titulaire **et** à
     // l'administrateur (attribution automatique de créneaux).
+    //
+    // Exception : le champ `max_soutenance` (capacité d'encadrement, saisie
+    // dans le module « disponibilités des professeurs ») est **réservé à
+    // l'administrateur**. Un professeur ne peut donc pas gonfler lui-même sa
+    // capacité : la règle compare les champs modifiés (`diff`) et refuse
+    // toute écriture non administrative qui touche `max_soutenance`.
     match /users/{uid} {
       allow read: if true;
-      allow write: if (connecte() && request.auth.uid == uid) || uidAnonymeValide(uid) || admin();
+      allow create: if admin()
+        || ((connecte() && request.auth.uid == uid) || uidAnonymeValide(uid))
+          && !request.resource.data.keys().hasAny(['max_soutenance']);
+      allow update: if admin()
+        || ((connecte() && request.auth.uid == uid) || uidAnonymeValide(uid))
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['max_soutenance']);
+      allow delete: if admin() || (connecte() && request.auth.uid == uid) || uidAnonymeValide(uid);
     }
 
     // Disponibilités : chaque partition n'est accessible qu'à son titulaire.

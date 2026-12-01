@@ -34,6 +34,29 @@ export interface Utilisateur {
   readonly prenom?: string;
 }
 
+/**
+ * Consultation « en tant que » : partition d'un professeur dont les
+ * disponibilités sont ouvertes depuis l'espace administrateur.
+ *
+ * Le clic sur le nom d'un professeur dans le module « disponibilités des
+ * professeurs » ouvre **ses** disponibilités, comme si ce professeur avait
+ * été sélectionné dans la liste de la page de connexion. L'état est
+ * éphémère : il ne touche ni au cookie de session, ni à la session
+ * administrateur.
+ */
+export interface ConsultationProf {
+  /** Partition Firestore du professeur (`users/{uid}`). */
+  readonly uid: string;
+  /** Nom affiché (« Judith ABENSOUR »). */
+  readonly nomComplet: string;
+  /** Login Oasis. */
+  readonly login?: string;
+  /** Nom d'usage. */
+  readonly nom?: string;
+  /** Prénom d'usage. */
+  readonly prenom?: string;
+}
+
 /** Délai maximal d'attente de la restauration de session avant de laisser passer. */
 const DELAI_SESSION_MS = 5000;
 
@@ -112,6 +135,70 @@ export class AuthService {
 
   /** Message d'erreur d'authentification, `null` si aucun. */
   readonly erreur = signal<string | null>(null);
+
+  /**
+   * Consultation « en tant que » : le professeur dont les disponibilités
+   * sont ouvertes depuis l'espace administrateur.
+   *
+   * `null` (cas nominal) : l'utilisateur consulte **ses propres**
+   * disponibilités. Sinon, la page `/dispos` affiche celles du professeur
+   * ciblé et les écritures portent sur sa partition — l'administrateur y a
+   * droit (`firestore.rules` : `admin()`).
+   *
+   * L'état est éphémère : il ne modifie ni le cookie de session, ni la
+   * session Firebase de l'administrateur.
+   */
+  readonly consultation = signal<ConsultationProf | null>(null);
+
+  /**
+   * Ouvre la consultation des disponibilités d'un professeur.
+   *
+   * Équivalent du choix de ce professeur dans la liste de la page de
+   * connexion : la partition lue et écrite est la sienne.
+   */
+  consulter(prof: ConsultationProf): void {
+    this.consultation.set(prof);
+    // Le profil lu (préférence « soutenance en anglais ») est celui du
+    // professeur consulté.
+    void this.profils.charger(prof.uid);
+  }
+
+  /** Pose la consultation sans recharger le profil (profil déjà lu). */
+  private appliquerConsultation(prof: ConsultationProf): void {
+    this.consultation.set(prof);
+  }
+
+  /**
+   * Ouvre la consultation à partir du **seul `uid`** (lu dans l'URL,
+   * paramètre `?prof=…`).
+   *
+   * L'identité affichée (nom, prénom, login) est relue depuis le document
+   * `users/{uid}` : l'URL suffit donc à retrouver la bonne partition, même
+   * après un rechargement de page.
+   */
+  async consulterParUid(uid: string): Promise<void> {
+    const profil = await this.profils.charger(uid);
+    const nomComplet =
+      [profil?.prenom, profil?.nom].filter(Boolean).join(' ') ||
+      profil?.login ||
+      'Professeur';
+    this.appliquerConsultation({
+      uid,
+      nomComplet,
+      ...(profil?.login ? { login: profil.login } : {}),
+      ...(profil?.nom ? { nom: profil.nom } : {}),
+      ...(profil?.prenom ? { prenom: profil.prenom } : {}),
+    });
+  }
+
+  /** Referme la consultation : on revient à ses propres disponibilités. */
+  arreterConsultation(): void {
+    this.consultation.set(null);
+    const courant = this.user();
+    if (courant?.session === 'nom') {
+      void this.restaurerProfil(courant.uid);
+    }
+  }
 
   private desabonnerAuth: Unsubscribe | null = null;
   private attente: Promise<Utilisateur | null> | null = null;
@@ -353,6 +440,12 @@ export class AuthService {
    *   `request.auth.uid` (règle : `request.auth.uid == uid`).
    */
   uidEcriture(): string | null {
+    // Consultation « en tant que » : on lit et on écrit dans la partition
+    // du professeur ciblé (l'administrateur y a droit, cf. `firestore.rules`).
+    const consultation = this.consultation();
+    if (consultation) {
+      return consultation.uid;
+    }
     const courant = this.user();
     if (courant?.session === 'nom') {
       return courant.uid;
@@ -369,6 +462,16 @@ export class AuthService {
     const uid = this.uidEcriture();
     if (!uid) {
       return {};
+    }
+    // Consultation « en tant que » : les documents écrits sont dénormalisés
+    // avec l'identité du professeur consulté.
+    const consultation = this.consultation();
+    if (consultation && consultation.uid === uid) {
+      return {
+        ...(consultation.login ? { login: consultation.login } : {}),
+        ...(consultation.nom ? { nom: consultation.nom } : {}),
+        ...(consultation.prenom ? { prenom: consultation.prenom } : {}),
+      };
     }
     const courant = this.user();
     if (courant?.uid === uid) {

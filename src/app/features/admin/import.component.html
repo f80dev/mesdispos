@@ -141,7 +141,8 @@
       <p class="aide">
         colonnes
         « Identifiant Oasis », « Nom usuel », « Prénom usuel », « Secteur » (facultatif),
-        « Statut » et « Email » (facultatifs).
+        « Statut » et « Email » (facultatifs). Le « Statut » fixe la capacité
+        d'encadrement par défaut : 3 soutenances si « MI-T », 5 sinon.
       </p>
 
       <div
@@ -202,6 +203,7 @@
                 <th scope="col">Nom</th>
                 <th scope="col">Secteur</th>
                 <th scope="col">Statut</th>
+                <th scope="col">Max soutenances</th>
                 <th scope="col">Email</th>
               </tr>
               </thead>
@@ -214,6 +216,7 @@
                     <td data-intitule="Nom">{{ ligne.nom }}</td>
                     <td data-intitule="Secteur">{{ ligne.secteur ?? '—' }}</td>
                     <td data-intitule="Statut">{{ ligne.statut ?? '—' }}</td>
+                    <td data-intitule="Max soutenances">{{ maxSoutenanceLigne(ligne) }}</td>
                     <td data-intitule="Email">{{ ligne.email ?? '—' }}</td>
                   </tr>
                 }

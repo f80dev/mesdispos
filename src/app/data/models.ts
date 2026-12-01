@@ -38,6 +38,18 @@ export interface ProfilProf {
    * Case à cocher de la page `/dispos` ; `false` = uniquement en français.
    */
   soutenanceAnglais?: boolean;
+  /**
+   * Nombre maximal de soutenances que le professeur peut suivre (capacité
+   * d'encadrement). Renseigné par l'administrateur dans le module
+   * « disponibilités des professeurs » ; absent = capacité non renseignée.
+   */
+  maxSoutenance?: number;
+  /**
+   * Nombre de disponibilités déclarées par le professeur (compteur
+   * dénormalisé). Permet d'afficher le nombre de répondants sans lire les
+   * sous-collections `dispos` des autres partitions.
+   */
+  nbDispos?: number;
   /** Date.now() — horodatage de la dernière écriture du profil. */
   updatedAt: number;
 }

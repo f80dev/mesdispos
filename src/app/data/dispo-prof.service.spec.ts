@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
 
-import { filtrerProfsDispo, regrouperDisposParProf } from './dispo-prof.service';
-import type { DispoAdmin, ProfilAdmin } from '../core/firestore.backend';
+import { DispoProfService, filtrerProfsDispo, regrouperDisposParProf } from './dispo-prof.service';
+import {
+  FIRESTORE_BACKEND,
+  type DispoAdmin,
+  type FirestoreBackend,
+  type ProfilAdmin,
+} from '../core/firestore.backend';
 
 function dispo(uid: string, id: string, data: Record<string, unknown>): DispoAdmin {
   return { uid, id, data };
@@ -120,6 +126,33 @@ describe('regrouperDisposParProf (disponibilités par professeur)', () => {
     expect(resultat[0]?.soutenanceAnglais).toBe(true);
     expect(resultat[1]?.soutenanceAnglais).toBeUndefined();
   });
+
+  it('reporte la capacité « max_soutenance » lue dans users/{uid}', () => {
+    const resultat = regrouperDisposParProf(
+      [
+        profil('uid-a', {
+          login: 'ana.alla',
+          nom: 'ALLA',
+          prenom: 'Ana',
+          max_soutenance: 4,
+        }),
+        profil('uid-b', { login: 'zoe.bart', nom: 'BART', prenom: 'Zoé' }),
+      ],
+      [],
+    );
+
+    expect(resultat[0]?.maxSoutenance).toBe(4);
+    expect(resultat[1]?.maxSoutenance).toBeUndefined();
+  });
+
+  it('ignore une capacité « max_soutenance » non numérique', () => {
+    const resultat = regrouperDisposParProf(
+      [profil('uid-a', { login: 'ana.alla', nom: 'ALLA', prenom: 'Ana', max_soutenance: '4' })],
+      [],
+    );
+
+    expect(resultat[0]?.maxSoutenance).toBeUndefined();
+  });
 });
 
 describe('filtrerProfsDispo (recherche dans la liste)', () => {
@@ -156,5 +189,58 @@ describe('filtrerProfsDispo (recherche dans la liste)', () => {
   it('exige tous les mots saisis', () => {
     expect(filtrerProfsDispo(profs, 'ana alla')).toHaveLength(1);
     expect(filtrerProfsDispo(profs, 'ana zoe')).toHaveLength(0);
+  });
+});
+
+/** Faux backend : seule l'écriture du profil est utilisée ici. */
+function backendFaux(setProfil: (uid: string, data: unknown) => Promise<void>): FirestoreBackend {
+  return {
+    configure: true,
+    setProfil,
+  } as unknown as FirestoreBackend;
+}
+
+describe('DispoProfService — capacité « max_soutenance »', () => {
+  it('écrit la capacité dans users/{uid} (mise à jour optimiste)', async () => {
+    const setProfil = vi.fn(async (_uid: string, _data: unknown) => undefined);
+    TestBed.configureTestingModule({
+      providers: [{ provide: FIRESTORE_BACKEND, useValue: backendFaux(setProfil) }],
+    });
+    const service = TestBed.inject(DispoProfService);
+    service.profs.set(
+      regrouperDisposParProf(
+        [profil('uid-a', { login: 'ana.alla', nom: 'ALLA', prenom: 'Ana' })],
+        [],
+      ),
+    );
+
+    const ok = await service.definirMaxSoutenance('uid-a', 3);
+
+    expect(ok).toBe(true);
+    expect(setProfil).toHaveBeenCalledTimes(1);
+    expect(setProfil.mock.calls[0]?.[0]).toBe('uid-a');
+    expect(setProfil.mock.calls[0]?.[1]).toMatchObject({ max_soutenance: 3 });
+    expect(service.profs()[0]?.maxSoutenance).toBe(3);
+  });
+
+  it('restaure la valeur précédente en cas d’échec de l’écriture', async () => {
+    const setProfil = vi.fn(async (_uid: string, _data: unknown) => {
+      throw new Error('permission-denied');
+    });
+    TestBed.configureTestingModule({
+      providers: [{ provide: FIRESTORE_BACKEND, useValue: backendFaux(setProfil) }],
+    });
+    const service = TestBed.inject(DispoProfService);
+    service.profs.set(
+      regrouperDisposParProf(
+        [profil('uid-a', { login: 'ana.alla', nom: 'ALLA', prenom: 'Ana', max_soutenance: 2 })],
+        [],
+      ),
+    );
+
+    const ok = await service.definirMaxSoutenance('uid-a', 5);
+
+    expect(ok).toBe(false);
+    expect(service.profs()[0]?.maxSoutenance).toBe(2);
   });
 });

@@ -5,16 +5,42 @@ import { MESSAGE_CONFIG_MANQUANTE } from '../core/firebase';
 import { XLSX_BACKEND, type XLSXBackend } from '../core/xlsx.backend';
 import { utilisateurAnonyme } from '../core/auth.service';
 import { lireLignesProfs, type LigneProfImport } from './prof.service';
-import {
-  ErreurImport,
-  EXTENSION_ACCEPTEE,
-  MESSAGE_FORMAT,
-} from './excel-import.service';
+import { ErreurImport, EXTENSION_ACCEPTEE, MESSAGE_FORMAT } from './excel-import.service';
 
 /** Résultat de l'analyse d'un fichier `profs.xlsx` (liste des professeurs). */
 export interface ResultatImportProfs {
   valides: LigneProfImport[];
   invalides: LigneProfImport[];
+}
+
+/**
+ * Capacité d'encadrement par défaut d'un professeur **à mi-temps**
+ * (colonne « Statut » = `MI-T`) : 3 soutenances.
+ */
+export const MAX_SOUTENANCE_MI_TEMPS = 3;
+
+/**
+ * Capacité d'encadrement par défaut d'un professeur **temps plein**
+ * (colonne « Statut » = `TP`, ou toute autre valeur) : 5 soutenances.
+ */
+export const MAX_SOUTENANCE_PLEIN_TEMPS = 5;
+
+/**
+ * Capacité d'encadrement par défaut déduite du **statut** de la colonne
+ * « Statut » de `profs.xlsx` : `MI-T` → {@link MAX_SOUTENANCE_MI_TEMPS},
+ * sinon {@link MAX_SOUTENANCE_PLEIN_TEMPS}.
+ *
+ * La comparaison ignore la casse, les espaces et les tirets bas (`mi_t`,
+ * `mi t`, `Mi-T` sont tous reconnus).
+ *
+ * Fonction **pure** : testable sans Angular ni réseau.
+ */
+export function maxSoutenanceDepuisStatut(statut: string | null | undefined): number {
+  const cle = (statut ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s_]+/g, '-');
+  return cle === 'MI-T' || cle === 'MIT' ? MAX_SOUTENANCE_MI_TEMPS : MAX_SOUTENANCE_PLEIN_TEMPS;
 }
 
 /**
@@ -72,28 +98,68 @@ export class ProfsImportService {
 
   /**
    * Upsert batch des professeurs dans `users/{uid}`, par lots de 500.
+   *
+   * La **capacité d'encadrement** (`max_soutenance`) est pré-remplie d'après
+   * le statut de la ligne (`MI-T` → 3, sinon 5) : elle reste modifiable à la
+   * main depuis le module « disponibilités des professeurs ». Une capacité
+   * déjà renseignée en base n'est jamais écrasée par l'import.
+   *
    * @returns le nombre de professeurs écrits.
    */
   async importer(lignes: readonly LigneProfImport[]): Promise<{ importes: number }> {
     if (!this.backend.configure) {
       throw new ErreurImport(MESSAGE_CONFIG_MANQUANTE);
     }
+    const capacitesExistantes = await this.capacitesEnBase();
     const items = lignes
       .filter((ligne) => ligne.erreur === undefined)
-      .map((ligne) => ({
-        uid: utilisateurAnonyme([ligne.prenom, ligne.nom].filter(Boolean).join(' ')).uid,
-        data: {
-          login: ligne.login,
-          nom: ligne.nom,
-          prenom: ligne.prenom,
-          ...(ligne.secteur ? { secteur: ligne.secteur } : {}),
-          ...(ligne.email ? { email: ligne.email } : {}),
-          ...(ligne.statut ? { statut: ligne.statut } : {}),
-          updatedAt: Date.now(),
-        },
-      }));
+      .map((ligne) => {
+        const uid = utilisateurAnonyme([ligne.prenom, ligne.nom].filter(Boolean).join(' ')).uid;
+        const dejaRenseigne = capacitesExistantes.get(uid);
+        return {
+          uid,
+          data: {
+            login: ligne.login,
+            nom: ligne.nom,
+            prenom: ligne.prenom,
+            ...(ligne.secteur ? { secteur: ligne.secteur } : {}),
+            ...(ligne.email ? { email: ligne.email } : {}),
+            ...(ligne.statut ? { statut: ligne.statut } : {}),
+            // Capacité par défaut : elle ne remplace pas une valeur déjà
+            // enregistrée (réglée à la main par l'administration).
+            ...(dejaRenseigne === undefined
+              ? { max_soutenance: maxSoutenanceDepuisStatut(ligne.statut) }
+              : {}),
+            updatedAt: Date.now(),
+          },
+        };
+      });
     const importes = await this.backend.upsertProfils(items);
     return { importes };
+  }
+
+  /**
+   * Capacités d'encadrement déjà enregistrées (`users/{uid}.max_soutenance`),
+   * par `uid`. Une lecture en échec ne bloque pas l'import : la capacité par
+   * défaut est alors appliquée.
+   */
+  private async capacitesEnBase(): Promise<Map<string, number>> {
+    const capacites = new Map<string, number>();
+    if (!this.backend.configure) {
+      return capacites;
+    }
+    try {
+      const profils = await this.backend.listerProfils();
+      for (const profil of profils) {
+        const valeur = profil.data?.['max_soutenance'];
+        if (typeof valeur === 'number' && Number.isFinite(valeur)) {
+          capacites.set(profil.uid, valeur);
+        }
+      }
+    } catch {
+      // Lecture impossible : on applique la capacité par défaut.
+    }
+    return capacites;
   }
 
   /** Logins déjà présents dans `users` (détection des doublons en base). */

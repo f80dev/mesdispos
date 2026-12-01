@@ -322,7 +322,15 @@ export class LoginComponent {
         : undefined;
     const ok = await this.auth.connecterParNom(nom, identite);
     if (ok) {
-      await this.router.navigateByUrl(cible);
+      // L'identifiant du professeur est porté par l'URL (`/dispos?prof=<uid>`) :
+      // la page ouverte est ainsi celle du professeur connecté — URL
+      // partageable et rejouable.
+      const uid = this.auth.user()?.uid;
+      if (uid && cible.split('?')[0] === ROUTES.dispos) {
+        await this.router.navigate([ROUTES.dispos], { queryParams: { prof: uid } });
+      } else {
+        await this.router.navigateByUrl(cible);
+      }
     } else {
       this.erreur.set(this.auth.erreur() ?? 'Nom invalide.');
     }

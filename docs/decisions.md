@@ -643,3 +643,91 @@ Le refus portait **uniquement** sur le document de profil : les disponibilités 
 **Contexte :** la connexion administrateur par mot de passe échouait avec « Mot de passe incorrect, ou document « config/admin » absent… ». Reproduction sur l'émulateur Firestore (règles du dépôt) : la **première** écriture de `admins/{uid}` (create) passe ; mais la session Firebase anonyme étant **persistée** (`browserLocalPersistence`), une **seconde** tentative réécrit un document existant — donc un `update` — et les règles interdisaient alors `update` sans condition (`allow update, delete: if false`) : le refus (`permission-denied`) était indiscernable d'un mauvais mot de passe. Le même message masquait aussi trois causes distinctes (mot de passe faux, `config/admin` absent, règles non déployées).
 **Décision :** (1) `firestore.rules` autorise `create` **et** `update` sur `admins/{uid}` sous la **même** condition (empreinte transmise = `config/admin.empreinte`) ; `delete` reste interdit ; (2) `FirestoreReelBackend.creerAdmin()` écrit en `merge: true` ; (3) `AdminService.autoriserParMotDePasse()` tente toujours l'écriture (c'est elle qui prouve la connaissance du mot de passe) et, si elle échoue **alors que `admins/{uid}` existe déjà**, ouvre l'accès sans exiger l'écriture (session déjà habilitée) ; (4) le message d'erreur de `/login` affiche désormais le code Firestore (`permission-denied`, `unavailable`…) et journalise l'erreur brute ; (5) `scripts/empreinte-mot-de-passe.mjs` applique le même `trim()` que l'application.
 **Conséquences :** une seconde connexion par mot de passe sur le même navigateur fonctionne (le refus était trompeur) ; le secret reste protégé (l'écriture reste conditionnée à l'empreinte côté serveur) ; le diagnostic côté client est plus précis, mais reste limité : `config/admin` n'étant **pas lisible** par le client, l'absence du document ne peut pas être distinguée d'une empreinte erronée — d'où la section « Dépannage » du README.
+
+## 2026-11-30 — Compteurs de participation sur `/dispos` : `nbDispos` dénormalisé
+
+**Contexte :** la page `/dispos` devait afficher le nombre de professeurs ayant déclaré au moins une disponibilité et le nombre total de professeurs. Or `firestore.rules` réserve la lecture des sous-collections `dispos` à leur titulaire (et à l'administrateur) : un professeur connecté ne peut donc **pas** dénombrer les réponses des autres partitions.
+
+**Décision :**
+
+- un compteur **dénormalisé** `users/{uid}.nbDispos` est écrit par le professeur lui-même dans sa propre partition (`DispoService.majCompteur()`, écriture `setDoc` en mode `merge` — l'identité du profil n'est jamais écrasée) ;
+- le compteur est recalé à chaque lecture de ses propres disponibilités (`onSnapshot`) : un professeur ayant répondu **avant** l'existence du compteur est donc comptabilisé dès sa prochaine visite ;
+- `StatistiquesService` (nouveau) s'abonne en temps réel à la collection `users` — dont la lecture est **ouverte** dans `firestore.rules` (`allow read: if true`) — et en déduit les deux chiffres : partitions avec un `login` (ou ayant répondu) pour le total, `nbDispos > 0` pour les répondants ;
+- l'affichage est une section « Participation » au-dessus du calendrier, sans chrome décoratif.
+
+**Conséquences :** le total reflète les partitions `users` connues (annuaire importé ou identifiants connectés) ; les partitions en saisie libre « Autre nom » n'y sont comptées que si elles ont répondu. Un professeur qui a répondu puis ne s'est jamais reconnecté depuis l'introduction du compteur reste non comptabilisé (le compteur n'est écrit qu'à la visite) — la valeur est donc une **borne basse** jusqu'au passage de chacun sur `/dispos`. Le compteur est écrit en `merge`, donc il ne peut ni écraser ni perdre `login`/`nom`/`prenom`. Aucun `Cloud Function` n'est requis (§13). Tests unitaires **écrits mais non exécutés** (contrat §3) ; `ng build --configuration=production` passe (exit 0).
+
+## 2026-11-30 — Blocage de la sortie de `/dispos` tant que moins de 4 creneaux ne sont pas retenus
+
+**Contexte :** le cahier des charges ne prevoyait aucun mecanisme de « fermeture » du module `dispos-page` (pas de bouton, pas de dialogue). La demande utilisateur est d interdire la fermeture du module tant que le professeur n a pas au moins 4 creneaux retenus. Clarification obtenue : il s agit de bloquer la **navigation** (canDeactivate) **et** la fermeture/rechargement de l onglet (`beforeunload`), le compte verifie etant le nombre de **creneaux retenus** par le professeur.
+
+**Decision :**
+
+- le seuil est une constante `NB_CRENEAUX_MIN = 4` exportee par `core/dispo.guard.ts` ;
+- `dispoMinCreneauxGuard` (`CanDeactivateFn`) est attache a la route `/dispos` : il refuse la navigation et affiche un snack-bar « Selectionnez au moins 4 creneaux pour quitter cette page. » tant que `DispoService.nombreRetenus() < 4` ;
+- `DisposPageComponent` ajoute un `HostListener('window:beforeunload')` qui appelle `preventDefault()` et pose `returnValue` dans les memes conditions (message systeme du navigateur) ;
+- la page affiche un rappel persistant « Selectionnez au moins 4 creneaux... (N / 4) » tant que le seuil n est pas atteint ;
+- **exception** : si l administration a propose moins de 4 creneaux au total, le seuil est inatteignable — le blocage est alors leve (la page ne devient pas un piege). Cette exception est documentee ici.
+
+**Consequences :** un professeur ne peut pas quitter `/dispos` (retour connexion, navigation admin, rechargement, fermeture d onglet) avant d avoir coche 4 creneaux ; ses choix restent enregistres au clic (F4), donc aucune perte de donnee. La deconnexion depuis l en-tete passe par le routeur : elle est bloquee tant que le seuil n est pas atteint. Tests unitaires **ecrits mais non executes** (contrat §3) ; `ng build --configuration=production` passe (exit 0).
+
+## 2026-11-30 — Capacite d encadrement du professeur : `users/{uid}.max_soutenance`
+
+**Contexte :** la demande est d ajouter un champ numerique « max soutenance » attache au professeur, et de pouvoir le modifier depuis le module `dispo-prof` (`/admin/dispos`). L application ne dispose pas d une collection Firestore `profs` : les fiches des professeurs sont les documents `users/{uid}` de la collection `users` (identite : `login`, `nom`, `prenom`, `email`, `statut`, `soutenanceAnglais`, `nbDispos`). Le champ est donc ecrit dans ce document, avec le **nom litteral** demande : `max_soutenance`.
+
+**Decision :**
+
+ - le modele `ProfilProf` porte `maxSoutenance?: number` (nom TypeScript en camelCase, conformement au reste du code) ; le champ **Firestore** est `max_soutenance` ;
+ - `DispoProfService.definirMaxSoutenance(uid, valeur)` ecrit ce champ via `FirestoreBackend.setProfil()` (`setDoc` en `merge: true`) : l identite du professeur et ses preferences ne sont jamais ecrasees. La mise a jour est **optimiste** (signal `profs`), avec **rollback** en cas d echec ; une valeur `null` efface le champ ;
+ - l interface de `/admin/dispos` gagne une colonne **« Max soutenances »** : un champ numerique (`min=0`, `step=1`) par ligne, enregistre a la sortie du champ (`change`). Les valeurs negatives ou non entieres sont refusees (message en francais, aucune ecriture). La colonne est **triable** (`ColonneTri` gagne la variante `max`) ;
+ - `firestore.rules` : la regle `match /users/{uid}` distingue `create` / `update` / `delete` et **reserve `max_soutenance` a l administrateur** (`request.resource.data.diff(resource.data).affectedKeys().hasAny(['max_soutenance'])`). Sans cette restriction, un professeur pourrait gonfler lui-meme sa capacite, puisque l ecriture de son propre profil lui est autorisee.
+
+**Consequences :** la capacite est modifiable sans passer par la console Firebase, et sa lecture est immediate (mise a jour optimiste). Le champ est **invisible pour le professeur** : il n est ni saisi ni affiche sur `/dispos`. La regle `update` doit etre **redeployee** (`firebase deploy --only firestore:rules`) pour que l ecriture administrateur soit acceptee et qu un professeur ne puisse pas ecrire ce champ. Tests unitaires **ecrits mais non executes** (contrat §3) ; `ng build --configuration=production` passe (exit 0).
+
+## 2026-11-30 — Capacite d encadrement par defaut a l import des professeurs : derivee du statut
+
+**Contexte :** la capacite d encadrement d un professeur (`users/{uid}.max_soutenance`, cf. ADR precedente) n etait renseignee qu a la main, curseur du module `/admin/dispos`. A l import du classeur `profs.xlsx`, le fichier fournit deja une colonne **« Statut »** (`TP` temps plein, `MI-T` mi-temps). La demande est de s en servir pour pre-remplir la capacite : **3 soutenances pour un `MI-T`, 5 sinon**.
+
+**Decision :**
+
+ - la regle est portee par une fonction **pure** `maxSoutenanceDepuisStatut(statut)` (`data/profs-import.service.ts`) : la comparaison ignore la casse, les espaces et les tirets bas (`mi_t`, `mi t`, `Mi-T` sont reconnus comme `MI-T`) ; toute autre valeur — y compris un statut absent — donne 5 ;
+ - les constantes `MAX_SOUTENANCE_MI_TEMPS = 3` et `MAX_SOUTENANCE_PLEIN_TEMPS = 5` sont exportees ;
+ - `ProfsImportService.importer()` ecrit `max_soutenance` dans le document `users/{uid}` cree (upsert en `merge`) : la capacite est donc **une valeur par defaut**, regliable a la main ensuite depuis le curseur ;
+ - une capacite **deja enregistree** en base pour la meme partition n est jamais ecrasee par l import (lecture de `listerProfils()` avant l ecriture) ;
+ - l ecriture est faite par la session **administrateur** : `firestore.rules` reserve `max_soutenance` a l administrateur, la regle reste donc satisfaite ;
+ - l ecran de previsualisation de l import affiche une colonne **« Max soutenances »** (valeur qui sera ecrite) et rappelle la regle dans le texte d aide.
+
+**Consequences :** un professeur importe est immediatement exploitable par la planification, avec une capacite coherente avec son statut. Le champ reste modifiable a la main : l import ne sert que de defaut. Les partitions creees **avant** cette evolution (ou importees depuis une autre source) n ont pas de capacite : la colonne reste vide tant que l administration ne la renseigne pas. Tests unitaires **ecrits mais non executes** (contrat §3) ; `ng build --configuration=production` passe (exit 0).
+
+## 2026-11-30 — Consultation « en tant que » : un clic sur le nom du professeur ouvre ses disponibilites
+
+**Contexte :** dans le module `dispo-prof` (`/admin/dispos`), la liste des professeurs ne permettait que de cocher un professeur pour le faire apparaitre dans le planning agrege. La demande est de rendre le **nom du professeur cliquable** : le clic doit ouvrir **ses disponibilites**, comme si le professeur avait ete selectionne dans la liste de la page de connexion.
+
+**Decision :**
+
+- un etat ephemere `AuthService.consultation` (`ConsultationProf` : `uid`, `nomComplet`, `login`, `nom`, `prenom`) porte le professeur consulte ; il ne touche ni au cookie de session, ni a la session Firebase de l administrateur ;
+- `AuthService.consulter(prof)` pose cet etat et recharge le profil du professeur (`users/{uid}`) ; `AuthService.arreterConsultation()` referme la consultation ;
+- `AuthService.uidEcriture()` retourne la partition du professeur consulte (au lieu de celle de l administrateur) : la page `/dispos` lit et ecrit donc **ses** disponibilites. `identiteEcriture()` denormalise l identite du professeur consulte dans les documents ecrits ;
+- l identifiant utilise est le `uid` **reel** de la partition (`users/{uid}`), et non un `uid` recalcule depuis le nom affiche : un professeur connecte en saisie libre (« Autre nom ») possede une partition differente de celle derivee de `nomComplet`, et c est sa partition qui fait foi ;
+- `authGuard` laisse passer la session administratrice vers `/dispos` **uniquement** lorsqu une consultation est ouverte (sinon elle est toujours renvoyee vers `/admin/dispos`) ; `dispoMinCreneauxGuard` et le rappel `beforeunload` sont neutralises pendant la consultation (l administrateur ne doit pas etre bloque par le seuil de 4 creneaux d un professeur consulte) ;
+- un bandeau « Consultation des disponibilites de X » s affiche en tete de `/dispos`, avec un bouton « Revenir a mes disponibilites » qui, pour un administrateur, ramene a `/admin/dispos` ;
+- la consultation est refermee a la destruction de la page `/dispos`.
+
+**Consequences :** l administrateur peut corriger a la main les disponibilites d un professeur (il a droit d ecriture sur toute partition, cf. `firestore.rules`), et l affichage est strictement identique a celui que le professeur voit. L etat est **volatile** : un rechargement de page referme la consultation (il n est ni porte par l URL ni par le stockage) ; l affichage du nom dans le header reste celui de l administrateur. Tests unitaires **ecrits mais non executes** (contrat §3) ; `ng build --configuration=production` passe (exit 0).
+
+## 2026-11-30 — L identifiant du professeur consulte est porte par l URL (`/dispos?prof=<uid>`)
+
+**Contexte :** la consultation « en tant que » (ADR precedente) ne vivait que dans un signal en memoire : un rechargement de page perdait la consultation, et l URL ne disait rien sur le professeur consulte. La demande est d **inscrire l identifiant du professeur dans l URL** lorsqu on ouvre sa page.
+
+**Decision :**
+
+- l URL de consultation devient `/dispos?prof=<uid>`, ou `<uid>` est la **partition Firestore reelle** du professeur (`users/{uid}`) — le meme identifiant que celui utilise partout ailleurs (cf. ADR precedente) ;
+- le clic sur le nom d un professeur dans `/admin/dispos` pose la consultation (`AuthService.consulter`) **et** navigue vers `/dispos?prof=<uid>` : l URL et l etat restent coherent ;
+- l URL fait autorite au **rechargement** : `DispoPageComponent` lit le parametre `prof` (via `toSignal(route.queryParamMap)`) et retablit la consultation avec `AuthService.consulterParUid(uid)`, qui relit l identite (nom, prenom, login) dans `users/{uid}` ;
+- `authGuard` autorise la session administratrice vers `/dispos` des que l URL porte `?prof=` — sans cela, un administrateur sans consultation en memoire serait renvoye vers `/admin/dispos` au chargement de l URL ;
+- `dispoMinCreneauxGuard` et le rappel `beforeunload` sont neutralises des que la session administratrice existe (la consultation pouvant n etre pas encore retablie au chargement) ;
+- la consultation reste **reservee a l administrateur** : `DispoPageComponent` n applique le parametre `prof` que si `AuthService.sessionAdmin()` est present ; un professeur ne peut donc pas consulter la partition d un autre ;
+- le bouton « Revenir a mes disponibilites » retire le parametre de l URL (`queryParams: {}`) pour un professeur, et ramene a `/admin/dispos` pour un administrateur.
+
+**Consequences :** l URL de consultation est **rejouable et partageable** (rechargement, copier-coller) : la partition lue est toujours restituee. Le nom du professeur consulte n est pas dans l URL (seul l `uid` opaque) : l identite est relue depuis Firestore. La consultation reste volatile pour un administrateur qui **quitte** la page `/dispos` (elle est refermee a la destruction) ; seul un rechargement de la meme URL la retablit. Tests unitaires **ecrits mais non executes** (contrat §3) ; `ng build --configuration=production` passe (exit 0).
+

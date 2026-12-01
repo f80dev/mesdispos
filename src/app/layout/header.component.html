@@ -3,32 +3,32 @@
   Desktop: idem + nom affiché à côté de l'avatar + lien admin si concerné.
 -->
 <header class="header">
-<!--  @if (estAdminCourant()) {-->
-<!--    <button-->
-<!--      matButton-->
-<!--      type="button"-->
-<!--      class="lien-admin"-->
-<!--      [matMenuTriggerFor]="menuAdmin"-->
-<!--      aria-label="Menu administrateur"-->
-<!--    >-->
-<!--      <mat-icon aria-hidden="true">menu</mat-icon>-->
-<!--    </button>-->
+  <!--  @if (estAdminCourant()) {-->
+  <!--    <button-->
+  <!--      matButton-->
+  <!--      type="button"-->
+  <!--      class="lien-admin"-->
+  <!--      [matMenuTriggerFor]="menuAdmin"-->
+  <!--      aria-label="Menu administrateur"-->
+  <!--    >-->
+  <!--      <mat-icon aria-hidden="true">menu</mat-icon>-->
+  <!--    </button>-->
 
-<!--    <mat-menu #menuAdmin="matMenu">-->
-<!--      <a mat-menu-item [routerLink]="ROUTES.adminImport">-->
-<!--        <mat-icon aria-hidden="true">upload_file</mat-icon>-->
-<!--        Importer des créneaux-->
-<!--      </a>-->
-<!--      <a mat-menu-item [routerLink]="ROUTES.adminPrompt">-->
-<!--        <mat-icon aria-hidden="true">content_copy</mat-icon>-->
-<!--        Prompt IA-->
-<!--      </a>-->
-<!--      <a mat-menu-item [routerLink]="ROUTES.adminDispos">-->
-<!--        <mat-icon aria-hidden="true">calendar_month</mat-icon>-->
-<!--        Disponibilités des professeurs-->
-<!--      </a>-->
-<!--    </mat-menu>-->
-<!--  }-->
+  <!--    <mat-menu #menuAdmin="matMenu">-->
+  <!--      <a mat-menu-item [routerLink]="ROUTES.adminImport">-->
+  <!--        <mat-icon aria-hidden="true">upload_file</mat-icon>-->
+  <!--        Importer des créneaux-->
+  <!--      </a>-->
+  <!--      <a mat-menu-item [routerLink]="ROUTES.adminPrompt">-->
+  <!--        <mat-icon aria-hidden="true">content_copy</mat-icon>-->
+  <!--        Prompt IA-->
+  <!--      </a>-->
+  <!--      <a mat-menu-item [routerLink]="ROUTES.adminDispos">-->
+  <!--        <mat-icon aria-hidden="true">calendar_month</mat-icon>-->
+  <!--        Disponibilités des professeurs-->
+  <!--      </a>-->
+  <!--    </mat-menu>-->
+  <!--  }-->
 
 
 
@@ -45,18 +45,13 @@
 
 
 
-        @if (joursRestants() < 30) {
-          <div
-            class="echeance" [class.urgente]="true">
-      <mat-icon aria-hidden="true" style="margin-bottom: -7px;">schedule</mat-icon>&nbsp;
-      <span class="echeance-libelle">{{ (joursRestants() ?? 0) > 0 ? 'Il reste ' + joursRestants() + ' jour(s) pour répondre' : 'Date limite de réponse dépassée' }}</span>
-    </div>
-        }
+      @if (joursRestants() < 30) {
+        {{ (joursRestants() ?? 0) > 0 ? 'Il reste ' + joursRestants() + ' jour(s) pour répondre' : 'Date limite de réponse dépassée' }}
+      }
 
 
-      <div>
+      <div style="width: 100px;">
         <app-theme-switcher />
-
         <button
           matIconButton
           type="button"

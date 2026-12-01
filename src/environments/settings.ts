@@ -3,9 +3,10 @@ export const settings={
   appname:"Mes Dispos",
   splash_screen:"wood.jpg",
   color:"white",
-  version:"0.0.22",
+  version:"0.0.25",
   login_provider: {
     password:true,
     google: false
-  }
+  },
+  show_mail: false
 }

@@ -142,6 +142,15 @@ export interface FirestoreBackend {
   ): Abonnement;
 
   /**
+   * `onSnapshot(collection(db, 'users'))` — inventaire des partitions
+   * `users/{uid}` en temps réel (compteurs de participation).
+   *
+   * Optionnel : les implémentations de test qui n'exercent pas la lecture de
+   * l'inventaire peuvent l'omettre.
+   */
+  ecouterProfils?(suivant: (s: Snapshot) => void, erreur: CallbackErreur): Abonnement;
+
+  /**
    * `setDoc(doc(db, 'config', id), …, { merge: true })` — mise à jour de la
    * configuration applicative (écriture administrateur).
    */
@@ -389,6 +398,18 @@ export class FirestoreReelBackend implements FirestoreBackend {
       supprimes += lot.length;
     }
     return supprimes;
+  }
+
+  ecouterProfils(suivant: (s: Snapshot) => void, erreur: CallbackErreur): Abonnement {
+    return this.suivre(
+      (fs, db) =>
+        fs.onSnapshot(
+          fs.collection(db, 'users'),
+          (instantane) => suivant(instantane as unknown as Snapshot),
+          (e) => erreur(this.raisonner(e)),
+        ),
+      erreur,
+    );
   }
 
   ecouterConfig(
