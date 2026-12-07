@@ -1,7 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ProfsImportService, maxSoutenanceDepuisStatut } from './profs-import.service';
+import {
+  ProfsImportService,
+  maxSoutenanceDepuisLigne,
+  maxSoutenanceDepuisStatut,
+} from './profs-import.service';
 import { utilisateurAnonyme } from '../core/auth.service';
 import { FIRESTORE_BACKEND, type FirestoreBackend } from '../core/firestore.backend';
 import { XLSX_BACKEND, type XLSXBackend } from '../core/xlsx.backend';
@@ -210,5 +214,23 @@ describe('maxSoutenanceDepuisStatut', () => {
     expect(maxSoutenanceDepuisStatut('')).toBe(5);
     expect(maxSoutenanceDepuisStatut(undefined)).toBe(5);
     expect(maxSoutenanceDepuisStatut(null)).toBe(5);
+  });
+});
+
+describe('maxSoutenanceDepuisLigne (colonne « nombre de mémoire max »)', () => {
+  it('utilise la capacité du fichier quand elle est positive', () => {
+    expect(maxSoutenanceDepuisLigne({ maxMemoires: 3 })).toBe(3);
+    expect(maxSoutenanceDepuisLigne({ maxMemoires: 5, statut: 'Actif' })).toBe(5);
+  });
+
+  it('laisse la capacité non renseignée pour une valeur nulle ou libre', () => {
+    expect(maxSoutenanceDepuisLigne({ maxMemoires: null })).toBeUndefined();
+    expect(maxSoutenanceDepuisLigne({ maxMemoires: 0 })).toBeUndefined();
+  });
+
+  it('replie sur le statut quand la colonne est absente (format ancien)', () => {
+    expect(maxSoutenanceDepuisLigne({ statut: 'MI-T' })).toBe(3);
+    expect(maxSoutenanceDepuisLigne({ statut: 'TP' })).toBe(5);
+    expect(maxSoutenanceDepuisLigne({})).toBe(5);
   });
 });

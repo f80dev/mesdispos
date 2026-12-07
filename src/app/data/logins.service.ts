@@ -197,6 +197,7 @@ export class LoginsService {
         nom: prof.nom,
         prenom: prof.prenom,
         ...(prof.secteur ? { secteur: prof.secteur } : {}),
+        ...(prof.secteur2 ? { secteur_2: prof.secteur2 } : {}),
         ...(prof.mailPro ? { email: prof.mailPro } : {}),
         ...(prof.statut ? { statut: prof.statut } : {}),
         updatedAt: Date.now(),

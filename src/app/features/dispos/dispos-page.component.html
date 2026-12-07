@@ -43,18 +43,12 @@
   </section>
 
 
-
   <section class="section section-calendrier" aria-labelledby="titre-retenus">
     <h2 id="titre-retenus" class="titre-section">
       <mat-icon aria-hidden="true">calendar_month</mat-icon>
       Calendrier de vos disponibilités
       <span class="compteur">({{ nombreRetenus() }} / {{ creneauxDuCalendrier().length }})</span>
     </h2>
-
-    <p class="participation">
-      <strong>{{ nombreRepondants() }}</strong> professeur(s) sur
-      <strong>{{ nombreProfesseurs() }}</strong> ont déclaré leurs disponibilités.
-    </p>
 
     @if (erreur(); as message) {
       <div class="etat-erreur" role="alert">
@@ -70,6 +64,50 @@
         [idsSelectionnes]="idsSelectionnes()"
         (basculer)="basculer($event)"
       />
+    }
+  </section>
+
+  <!--
+    Liste des professeurs et de leur nombre de créneaux renseignés, avec une
+    recherche simple au-dessus.
+    Mobile : une colonne, liste défilable dans une hauteur bornée.
+    Desktop : liste sur plusieurs colonnes, hauteur bornée.
+  -->
+  <section class="section section-profs" aria-labelledby="titre-profs">
+    <h2 id="titre-profs" class="titre-section">
+      <mat-icon aria-hidden="true">groups</mat-icon>
+      <span>{{ nombreRepondants() }} professeur(s) sur
+        {{ nombreProfesseurs() }} ont donné leurs disponibilités.</span>
+      <span class="compteur">({{ professeursAffiches().length }})</span>
+    </h2>
+
+
+    <mat-form-field appearance="outline" class="champ-recherche">
+      <mat-label>Rechercher un professeur</mat-label>
+      <input
+        matInput
+        type="search"
+        autocomplete="off"
+        placeholder="Judith ABENSOUR"
+        [value]="rechercheProfs()"
+        (input)="surRechercheProfs($event)"
+      />
+      <mat-hint>Nom, prénom ou login Oasis.</mat-hint>
+    </mat-form-field>
+
+    @if (professeursAffiches().length === 0) {
+      <p class="vide">Aucun professeur ne correspond à cette recherche.</p>
+    } @else {
+      <ul class="liste-profs">
+        @for (prof of professeursAffiches(); track prof.uid) {
+          <li class="ligne-prof">
+            <span class="nom-prof">{{ prof.nomComplet }}</span>
+            <span class="nombre-prof">
+              {{ prof.nbDispos }} disponibilité{{ prof.nbDispos > 1 ? 's' : '' }} renseignées
+            </span>
+          </li>
+        }
+      </ul>
     }
   </section>
 

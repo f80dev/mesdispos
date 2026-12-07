@@ -33,17 +33,30 @@ export interface Prof {
   readonly civilite?: string;
   /** Messagerie professionnelle. */
   readonly mailPro?: string;
-  /** Secteur d'enseignement rattaché. */
+  /** Secteur d'enseignement rattaché (colonne « secteur 1 »). */
   readonly secteur?: string;
+  /** Second secteur d'enseignement (colonne « Secteur 2 »), facultatif. */
+  readonly secteur2?: string;
   /** Libellé du service / direction d'études (facultatif). */
   readonly service?: string;
   /** Statut dans l'établissement (`C`, `T`, `V`, …). */
   readonly statutEtab?: string;
   /**
-   * Statut fonctionnel issu du fichier `profs.xlsx` (colonne « Statut » :
-   * `TP` — temps plein, `MI-T` — mi-temps).
+   * Statut fonctionnel issu du fichier `profs.xlsx` (colonne
+   * « Administration / Statut » : `Actif`, `Inactif`, … ; le format ancien
+   * portait `TP` — temps plein, `MI-T` — mi-temps).
    */
   readonly statut?: string;
+  /**
+   * Type d'enseignant (colonne « Administration / Type d'enseignant » :
+   * `Titulaire`, `Contractuel`, `Vacataire`).
+   */
+  readonly typeEnseignant?: string;
+  /**
+   * Capacité d'encadrement lue dans la colonne « nombre de mémoire max »
+   * (nombre de soutenances que le professeur peut suivre).
+   */
+  readonly maxMemoires?: number;
   /** Matières / domaines enseignés (ex. `['DESSIN']`). */
   readonly subjects: readonly string[];
 }
@@ -219,16 +232,25 @@ interface ColonnesProfs {
   nom: number;
   prenom: number;
   secteur: number;
+  secteur2: number;
   statut: number;
+  type: number;
   email: number;
+  maxMemoires: number;
 }
 
 /**
- * Repère les colonnes de la feuille `Enseignants` à partir de ses en-têtes,
- * avec repli sur l'ordre du fichier (`login`, `nom`, `prénom`, `secteur`,
- * `statut`, `email`).
+ * Repère les colonnes de la feuille `Enseignants` à partir de ses en-têtes.
+ *
+ * Chaque colonne est repérée par un motif **normalisé** (minuscules, sans
+ * accents) : `normaliserEntete` transforme par exemple
+ * « Identité / Identifiant Oasis » en `identite identifiant oasis`.
+ *
+ * Une colonne absente vaut `-1` (et non un index de repli) : le classeur
+ * récent ne comporte plus de colonne « Email » et sa colonne « Statut »
+ * (« Administration / Statut ») ne dit plus `TP`/`MI-T` mais `Actif`.
  */
-function colonnesProfsExcel(entetes: readonly string[]): ColonnesProfs {
+function colonnesProfsBrutes(entetes: readonly string[]): ColonnesProfs {
   // Le prénom est cherché avant le nom : « prenom usuel » contient « nom usuel ».
   let indexPrenom = indexDeColonne(entetes, 'prenom usuel');
   if (indexPrenom < 0) {
@@ -236,33 +258,111 @@ function colonnesProfsExcel(entetes: readonly string[]): ColonnesProfs {
   }
   let indexNom = indexDeColonne(entetes, 'nom usuel', indexPrenom >= 0 ? [indexPrenom] : []);
   if (indexNom < 0) {
-    indexNom = indexDeColonne(entetes, 'nom', indexPrenom >= 0 ? [indexPrenom] : []);
+    // « nom » seul : le motif est cherché comme mot entier pour ne pas
+    // confondre avec « nombre de mémoire max ».
+    indexNom = entetes.findIndex(
+      (entete, index) => index !== indexPrenom && entete.split(' ').includes('nom'),
+    );
   }
   let indexLogin = indexDeColonne(entetes, 'identifiant oasis');
   if (indexLogin < 0) {
     indexLogin = indexDeColonne(entetes, 'login');
   }
-  let indexSecteur = entetes.findIndex((entete) => entete === 'secteur');
+  // « secteur 1 » est le secteur principal, « Secteur 2 » le secteur secondaire.
+  const indexSecteur2 = indexDeColonne(entetes, 'secteur 2');
+  let indexSecteur = entetes.findIndex(
+    (entete, index) => index !== indexSecteur2 && entete.includes('secteur'),
+  );
   if (indexSecteur < 0) {
-    indexSecteur = indexDeColonne(entetes, 'secteur');
+    indexSecteur = indexSecteur2;
   }
-  let indexStatut = entetes.findIndex((entete) => entete === 'statut');
-  if (indexStatut < 0) {
-    indexStatut = indexDeColonne(entetes, 'statut');
-  }
-  let indexEmail = entetes.findIndex((entete) => entete === 'email');
+  let indexStatut = indexDeColonne(entetes, 'statut');
+  const indexType = indexDeColonne(entetes, 'type d enseignant');
+  let indexEmail = indexDeColonne(entetes, 'email');
   if (indexEmail < 0) {
-    indexEmail = indexDeColonne(entetes, 'email');
+    indexEmail = indexDeColonne(entetes, 'mail');
+  }
+  // Capacité d'encadrement : « nombre de mémoire max » (colonne explicite).
+  let indexMax = indexDeColonne(entetes, 'memoire max');
+  if (indexMax < 0) {
+    indexMax = indexDeColonne(entetes, 'max soutenance');
+  }
+  if (indexMax < 0) {
+    indexMax = indexDeColonne(entetes, 'max memoire');
   }
 
   return {
-    login: indexLogin >= 0 ? indexLogin : 0,
-    nom: indexNom >= 0 ? indexNom : 1,
-    prenom: indexPrenom >= 0 ? indexPrenom : 2,
-    secteur: indexSecteur >= 0 ? indexSecteur : 3,
-    statut: indexStatut >= 0 ? indexStatut : 4,
-    email: indexEmail >= 0 ? indexEmail : 5,
+    login: indexLogin,
+    nom: indexNom,
+    prenom: indexPrenom,
+    secteur: indexSecteur,
+    secteur2: indexSecteur2,
+    statut: indexStatut,
+    type: indexType,
+    email: indexEmail,
+    maxMemoires: indexMax,
   };
+}
+
+/**
+ * Colonnes de la feuille « Enseignants », avec repli sur l'ordre historique
+ * du fichier (`login`, `nom`, `prénom`, `secteur`, `statut`, `email`) quand
+ * aucun en-tête n'est reconnu.
+ */
+function colonnesProfsExcel(entetes: readonly string[]): ColonnesProfs {
+  const colonnes = colonnesProfsBrutes(entetes);
+  // Aucun en-tête reconnu (classeur non conforme) : on retombe sur l'ordre
+  // historique des colonnes.
+  if (colonnes.login < 0 && colonnes.nom < 0 && colonnes.prenom < 0) {
+    return {
+      login: 0,
+      nom: 1,
+      prenom: 2,
+      secteur: 3,
+      secteur2: -1,
+      statut: 4,
+      type: -1,
+      email: 5,
+      maxMemoires: -1,
+    };
+  }
+  // Colonnes d'identité absentes : repli positionnel (les trois premières
+  // colonnes du fichier historique). Les colonnes facultatives (secteur,
+  // statut, email, capacité) restent à `-1` : une valeur absente ne doit
+  // pas être lue dans une colonne sans rapport (le classeur récent n'a plus
+  // de colonne « Email », et la colonne « Année » ne doit pas devenir un
+  // email).
+  return {
+    ...colonnes,
+    login: colonnes.login >= 0 ? colonnes.login : 0,
+    nom: colonnes.nom >= 0 ? colonnes.nom : 1,
+    prenom: colonnes.prenom >= 0 ? colonnes.prenom : 2,
+  };
+}
+
+/**
+ * Repère la **ligne d'en-têtes** de la feuille `Enseignants`.
+ *
+ * Le classeur récent commence par une ligne de gabarit
+ * (`[[ CODE ]]`, `[[ LNAME ]]`, …) suivie de la ligne d'en-têtes : la ligne
+ * d'en-têtes est donc recherchée au lieu d'être supposée être la première.
+ *
+ * Une ligne est retenue dès qu'elle contient au moins deux des colonnes
+ * d'identité (`login`, `nom`, `prénom`).
+ *
+ * Fonction **pure** : testable sans Angular ni réseau.
+ */
+export function detecterLigneEntetes(rangees: readonly unknown[][]): number {
+  const limite = Math.min(rangees.length, 10);
+  for (let index = 0; index < limite; index++) {
+    const entetes = (rangees[index] ?? []).map(normaliserEntete);
+    const colonnes = colonnesProfsBrutes(entetes);
+    const reconnues = [colonnes.login, colonnes.nom, colonnes.prenom].filter((c) => c >= 0).length;
+    if (reconnues >= 2) {
+      return index;
+    }
+  }
+  return 0;
 }
 
 /**
@@ -270,9 +370,12 @@ function colonnesProfsExcel(entetes: readonly string[]): ColonnesProfs {
  *
  * Le classeur est la **source primaire** de la liste : mêmes notions, colonnes
  * libellées « Identité / Identifiant Oasis », « Identité / Nom usuel »,
- * « Identité / Prénom usuel » et « Secteur ». Les colonnes sont reconnues par
+ * « Identité / Prénom usuel » et « secteur 1 ». Les colonnes sont reconnues par
  * leur en-tête ; en cas d'en-tête inconnu, l'ordre des colonnes du fichier
  * (`login`, `nom`, `prénom`, `secteur`) est utilisé.
+ *
+ * La ligne d'en-têtes est **recherchée** (le classeur peut commencer par une
+ * ligne de gabarit `[[ CODE ]]`).
  *
  * Fonction **pure** : testable sans Angular ni réseau.
  */
@@ -280,12 +383,16 @@ export function normaliserProfsExcel(rangees: readonly unknown[][]): Prof[] {
   if (!rangees || rangees.length === 0) {
     return [];
   }
-  const entetes = (rangees[0] ?? []).map(normaliserEntete);
+  const indexEntetes = detecterLigneEntetes(rangees);
+  const entetes = (rangees[indexEntetes] ?? []).map(normaliserEntete);
   const colonnes = colonnesProfsExcel(entetes);
 
   const elements: ProfOasis[] = [];
-  const statutsParLogin = new Map<string, string>();
-  for (const ligne of rangees.slice(1)) {
+  const complementsParLogin = new Map<
+    string,
+    { statut?: string; type?: string; maxMemoires?: number; secteur2?: string }
+  >();
+  for (const ligne of rangees.slice(indexEntetes + 1)) {
     const login = texteCellule(ligne?.[colonnes.login]);
     const nom = texteCellule(ligne?.[colonnes.nom]);
     const prenom = texteCellule(ligne?.[colonnes.prenom]);
@@ -294,8 +401,17 @@ export function normaliserProfsExcel(rangees: readonly unknown[][]): Prof[] {
     }
     const email = texteCellule(ligne?.[colonnes.email]) || undefined;
     const statut = texteCellule(ligne?.[colonnes.statut]) || undefined;
-    if (login && statut) {
-      statutsParLogin.set(login, statut);
+    const type = texteCellule(ligne?.[colonnes.type]) || undefined;
+    const maxMemoires =
+      colonnes.maxMemoires >= 0 ? lireCapacite(ligne?.[colonnes.maxMemoires]) : null;
+    if (login) {
+      const secteur2 = texteCellule(ligne?.[colonnes.secteur2]) || undefined;
+      complementsParLogin.set(login, {
+        ...(statut ? { statut } : {}),
+        ...(type ? { type } : {}),
+        ...(maxMemoires !== null && maxMemoires > 0 ? { maxMemoires } : {}),
+        ...(secteur2 ? { secteur2 } : {}),
+      });
     }
     elements.push({
       login,
@@ -303,13 +419,24 @@ export function normaliserProfsExcel(rangees: readonly unknown[][]): Prof[] {
       prenom_usuel: prenom,
       secteur: texteCellule(ligne?.[colonnes.secteur]) || undefined,
       mail_pro: email,
-      present: 'ACT',
+      // Un enseignant « Inactif » est écarté de l'annuaire (comme un
+      // consequent `INA` de l'API Oasis).
+      present: statut && statut.toLowerCase() === 'inactif' ? 'INA' : 'ACT',
     });
   }
   const profs = normaliserProfs(elements);
   return profs.map((prof) => {
-    const statut = statutsParLogin.get(prof.login);
-    return statut ? { ...prof, statut } : prof;
+    const complement = complementsParLogin.get(prof.login);
+    if (!complement) {
+      return prof;
+    }
+    return {
+      ...prof,
+      ...(complement.statut ? { statut: complement.statut } : {}),
+      ...(complement.type ? { typeEnseignant: complement.type } : {}),
+      ...(complement.maxMemoires !== undefined ? { maxMemoires: complement.maxMemoires } : {}),
+      ...(complement.secteur2 ? { secteur2: complement.secteur2 } : {}),
+    };
   });
 }
 
@@ -325,14 +452,53 @@ export interface LigneProfImport {
   nom: string;
   /** Prénom d'usage, ex. `Judith`. */
   prenom: string;
-  /** Secteur de rattachement (facultatif). */
+  /** Secteur de rattachement principal (colonne « secteur 1 »). */
   secteur?: string;
-  /** Adresse électronique professionnelle (colonne « Email »). */
+  /** Secteur de rattachement secondaire (colonne « Secteur 2 »). */
+  secteur2?: string;
+  /** Adresse électronique professionnelle (colonne « Email », absente du classeur récent). */
   email?: string;
-  /** Statut fonctionnel (colonne « Statut » : `TP`, `MI-T`, …). */
+  /** Statut (colonne « Administration / Statut » : `Actif`, `Inactif`, …). */
   statut?: string;
+  /** Type d'enseignant (colonne « Administration / Type d'enseignant »). */
+  type?: string;
+  /**
+   * Capacité d'encadrement lue dans la colonne « nombre de mémoire max ».
+   *
+   * - `undefined` : la colonne est absente du classeur (format ancien) ;
+   * - `null` : la colonne est présente mais la valeur n'est pas un nombre
+   *   (`0 sauf soutenance direction`) → capacité **non renseignée** ;
+   * - un nombre : capacité d'encadrement du professeur (`0` signifie
+   *   « aucune capacité déclarée », la valeur reste donc à fixer à la main).
+   */
+  maxMemoires?: number | null;
   /** Message français si la ligne est invalide. */
   erreur?: string;
+}
+
+/**
+ * Lit une capacité d'encadrement depuis une cellule du classeur.
+ *
+ * La colonne « nombre de mémoire max » contient des nombres (`0`, `2`, `3`,
+ * `5`…) mais aussi des valeurs libres (`0 sauf soutenance direction`) :
+ * seules les valeurs numériques finies sont retenues, les autres renvoient
+ * `null` (capacité **non renseignée**).
+ *
+ * Fonction **pure** : testable sans Angular ni réseau.
+ */
+export function lireCapacite(cellule: unknown): number | null {
+  if (typeof cellule === 'number') {
+    return Number.isFinite(cellule) ? cellule : null;
+  }
+  if (typeof cellule === 'string') {
+    const texte = cellule.trim();
+    if (!/^\d+$/.test(texte)) {
+      return null;
+    }
+    const valeur = Number(texte);
+    return Number.isFinite(valeur) ? valeur : null;
+  }
+  return null;
 }
 
 /**
@@ -347,11 +513,12 @@ export function lireLignesProfs(rangees: readonly unknown[][]): LigneProfImport[
   if (!rangees || rangees.length === 0) {
     return [];
   }
-  const entetes = (rangees[0] ?? []).map(normaliserEntete);
+  const indexEntetes = detecterLigneEntetes(rangees);
+  const entetes = (rangees[indexEntetes] ?? []).map(normaliserEntete);
   const colonnes = colonnesProfsExcel(entetes);
 
   const lignes: LigneProfImport[] = [];
-  for (let index = 1; index < rangees.length; index++) {
+  for (let index = indexEntetes + 1; index < rangees.length; index++) {
     const ligne = rangees[index] ?? [];
     const login = texteCellule(ligne?.[colonnes.login]);
     const nom = texteCellule(ligne?.[colonnes.nom]);
@@ -360,16 +527,23 @@ export function lireLignesProfs(rangees: readonly unknown[][]): LigneProfImport[
       continue;
     }
     const secteur = texteCellule(ligne?.[colonnes.secteur]) || undefined;
+    const secteur2 = texteCellule(ligne?.[colonnes.secteur2]) || undefined;
     const email = texteCellule(ligne?.[colonnes.email]) || undefined;
     const statut = texteCellule(ligne?.[colonnes.statut]) || undefined;
+    const type = texteCellule(ligne?.[colonnes.type]) || undefined;
+    const maxMemoires =
+      colonnes.maxMemoires >= 0 ? lireCapacite(ligne?.[colonnes.maxMemoires]) : undefined;
     const base: LigneProfImport = {
       ligne: index + 1,
       login,
       nom,
       prenom,
       ...(secteur ? { secteur } : {}),
+      ...(secteur2 ? { secteur2 } : {}),
       ...(email ? { email } : {}),
       ...(statut ? { statut } : {}),
+      ...(type ? { type } : {}),
+      ...(maxMemoires !== undefined ? { maxMemoires } : {}),
     };
     if (!login) {
       lignes.push({ ...base, erreur: 'Identifiant Oasis manquant.' });
@@ -377,6 +551,10 @@ export function lireLignesProfs(rangees: readonly unknown[][]): LigneProfImport[
     }
     if (!nom && !prenom) {
       lignes.push({ ...base, erreur: 'Nom ou prénom manquant.' });
+      continue;
+    }
+    if (statut && statut.toLowerCase() === 'inactif') {
+      lignes.push({ ...base, erreur: 'Statut inactif : professeur écarté.' });
       continue;
     }
     lignes.push(base);
@@ -400,8 +578,10 @@ export function profsDepuisProfils(profils: readonly ProfilAdmin[]): Prof[] {
     const nom = texteCellule(profil.data?.['nom']);
     const prenom = texteCellule(profil.data?.['prenom']);
     const secteur = texteCellule(profil.data?.['secteur']) || undefined;
+    const secteur2 = texteCellule(profil.data?.['secteur_2']) || undefined;
     const email = texteCellule(profil.data?.['email']) || undefined;
     const statut = texteCellule(profil.data?.['statut']) || undefined;
+    const maxMemoires = lireCapacite(profil.data?.['max_soutenance']);
     const nomComplet = [prenom, nom].filter(Boolean).join(' ');
     if (!login || !nomComplet || parLogin.has(login)) {
       continue;
@@ -413,8 +593,10 @@ export function profsDepuisProfils(profils: readonly ProfilAdmin[]): Prof[] {
       nomComplet,
       subjects: [],
       ...(secteur ? { secteur } : {}),
+      ...(secteur2 ? { secteur2 } : {}),
       ...(email ? { mailPro: email } : {}),
       ...(statut ? { statut } : {}),
+      ...(maxMemoires !== null && maxMemoires > 0 ? { maxMemoires } : {}),
     });
   }
   return [...parLogin.values()].sort((a, b) =>

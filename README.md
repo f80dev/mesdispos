@@ -299,13 +299,40 @@ son document de profil :
   suppose un **redéploiement des règles**
   (`firebase deploy --only firestore:rules`) ;
 - le champ n'est **ni saisi ni affiché** par les professeurs sur `/dispos` ;
-- à l'**import de `profs.xlsx`**, la capacité est **pré-remplie d'après le statut**
-  de la ligne : **3 soutenances si `MI-T`** (mi-temps), **5 sinon** (`TP` ou
-  statut absent). La comparaison ignore la casse, les espaces et les tirets bas.
+- à l'**import de `profs.xlsx`**, la capacité est **pré-remplie d'après la
+  colonne « nombre de mémoire max »** du classeur (lorsqu'elle contient un
+  nombre **strictement positif** : `3`, `5`…). Une valeur `0` ou une valeur
+  libre (`0 sauf soutenance direction`) signifie « capacité non renseignée » :
+  rien n'est alors pré-rempli. Pour les classeurs **sans** cette colonne
+  (format ancien), le repli historique s'applique : **3 soutenances si
+  `MI-T`** (mi-temps), **5 sinon** (`TP` ou statut absent) ; la comparaison
+  ignore la casse, les espaces et les tirets bas.
   Une capacité déjà enregistrée en base n'est jamais écrasée par l'import : la
   valeur importée reste une **valeur par défaut**, modifiable ensuite dans
   `/admin/dispos`. La colonne « Max soutenances » de la prévisualisation
-  d'import affiche la valeur qui sera écrite.
+  d'import affiche la valeur qui sera écrite (`—` si aucune).
+
+### Format du fichier `profs.xlsx` (feuille « Enseignants »)
+
+Le classeur est lu **par en-tête** (casse, accents et ponctuation ignorés) :
+les colonnes sont reconnues quel que soit leur ordre. La ligne d'en-têtes
+est **recherchée** : le classeur peut commencer par une ligne de gabarit
+(`[[ CODE ]]`, `[[ LNAME ]]`, …) avant les en-têtes.
+
+| En-tête reconnu                                  | Rôle                                              | Obligatoire |
+|--------------------------------------------------|---------------------------------------------------|-------------|
+| « Identifiant Oasis » (ou « Login »)             | identifiant LDAP du professeur                    | oui         |
+| « Nom usuel »                                    | nom d'usage                                       | oui         |
+| « Prénom usuel »                                 | prénom d'usage                                    | oui         |
+| « secteur 1 » (ou « Secteur »)                   | secteur de rattachement principal                 | non         |
+| « Secteur 2 »                                    | second secteur                                    | non         |
+| « Administration / Statut »                      | statut (`Actif`, `Inactif`…) : `Inactif` ⇒ ligne écartée | non   |
+| « Administration / Type d'enseignant »           | type (`Titulaire`, `Contractuel`, `Vacataire`)    | non         |
+| « nombre de mémoire max »                        | capacité d'encadrement par défaut                | non         |
+| « Email »                                        | adresse professionnelle                          | non         |
+
+Le fichier fourni (`public/profs.xlsx`) ne comporte **pas** de colonne
+« Email » : le champ reste simplement vide sur les fiches importées.
 
 > ⚠️ **CORS — action requise de l'humain.** Le proxy `proxyensad.af10.fr`
 > n'autorise aujourd'hui que les origines `https://planning.ensad.fr` et

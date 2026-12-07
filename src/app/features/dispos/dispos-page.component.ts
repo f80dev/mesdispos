@@ -10,7 +10,9 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatRadioChange, MatRadioModule } from '@angular/material/radio';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -27,6 +29,7 @@ import { CreneauService } from '../../data/creneau.service';
 import { DispoService } from '../../data/dispo.service';
 import { ProfilService } from '../../data/profil.service';
 import { StatistiquesService } from '../../data/statistiques.service';
+import { filtrerParRecherche } from '../../data/prof.service';
 import { DateGroupPipe } from '../../layout/date-group.pipe';
 import { grouperParJour } from '../../shared/date.util';
 import type { Creneau } from '../../data/models';
@@ -41,7 +44,9 @@ import type { Creneau } from '../../data/models';
   imports: [
     CreneauCalendarComponent,
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
+    MatInputModule,
     MatProgressBarModule,
     MatRadioModule,
   ],
@@ -67,6 +72,24 @@ export class DisposPageComponent implements OnDestroy {
 
   /** Nombre de professeurs ayant déclaré au moins une disponibilité. */
   readonly nombreRepondants = this.statistiques.repondants;
+
+  /**
+   * Liste des professeurs connus avec leur nombre de créneaux renseignés
+   * (compteur `users/{uid}.nbDispos`, mis à jour en temps réel).
+   */
+  readonly professeurs = this.statistiques.professeurs;
+
+  /** Texte de recherche dans la liste des professeurs. */
+  readonly rechercheProfs = signal<string>('');
+
+  /** Professeurs affichés (après recherche), triés par nom. */
+  readonly professeursAffiches = computed(() =>
+    filtrerParRecherche(
+      this.professeurs(),
+      this.rechercheProfs(),
+      (prof) => `${prof.nomComplet} ${prof.login}`,
+    ),
+  );
   /**
    * Préférence « peut suivre des soutenances en anglais » : lue dans
    * `users/{uid}.soutenanceAnglais` (document de profil).
@@ -248,6 +271,11 @@ export class DisposPageComponent implements OnDestroy {
 
   estEnCours(creneauId: string): boolean {
     return this.dispoService.estEnCours(creneauId);
+  }
+
+  /** Met à jour le texte de recherche des professeurs à partir de l'input. */
+  surRechercheProfs(evenement: Event): void {
+    this.rechercheProfs.set((evenement.target as HTMLInputElement).value);
   }
 
   /** Nombre minimal de créneaux à retenir pour quitter la page. */

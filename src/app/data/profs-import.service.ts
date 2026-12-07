@@ -44,15 +44,42 @@ export function maxSoutenanceDepuisStatut(statut: string | null | undefined): nu
 }
 
 /**
+ * Capacité d'encadrement d'une ligne du classeur `profs.xlsx`.
+ *
+ * Le classeur récent comporte une colonne explicite « nombre de mémoire max »
+ * : elle fait foi lorsqu'elle contient un nombre **strictement positif**
+ * (`2`, `3`, `5`…). Une valeur `0` ou une valeur libre
+ * (`0 sauf soutenance direction`) est considérée comme « capacité non
+ * renseignée » : rien n'est pré-rempli (la capacité est fixée à la main dans
+ * `/admin/dispos`).
+ *
+ * Le classeur **ancien** (sans colonne « nombre de mémoire max ») conserve
+ * l'ancien règle : `MI-T` → 3, sinon 5.
+ *
+ * Fonction **pure** : testable sans Angular ni réseau.
+ */
+export function maxSoutenanceDepuisLigne(ligne: {
+  statut?: string;
+  maxMemoires?: number | null;
+}): number | undefined {
+  if (ligne.maxMemoires !== undefined) {
+    return ligne.maxMemoires !== null && ligne.maxMemoires > 0 ? ligne.maxMemoires : undefined;
+  }
+  return maxSoutenanceDepuisStatut(ligne.statut);
+}
+
+/**
  * `ProfsImportService` — import de la liste des professeurs (espace
  * administrateur), dans le **même format** que `profs.xlsx` (feuille
  * « Enseignants ») : colonnes « Identifiant Oasis », « Nom usuel »,
- * « Prénom usuel », « Secteur », « Statut » et « Email ».
+ * « Prénom usuel », « secteur 1 », « Administration / Statut »,
+ * « Administration / Type d'enseignant », « nombre de mémoire max » et
+ * (facultative) « Email ».
  *
  * L'import écrit une partition `users/{uid}` par professeur, avec `uid` dérivé
  * du nom affiché (`anon_<sha256(nomComplet)[:12]>`) — le même identifiant que
- * celui produit par la connexion « nom seul ». L'adresse électronique et le
- * statut du fichier sont enregistrés avec la fiche.
+ * celui produit par la connexion « nom seul ». L'adresse électronique, le
+ * statut et le secteur du fichier sont enregistrés avec la fiche.
  */
 @Injectable({ providedIn: 'root' })
 export class ProfsImportService {
@@ -99,10 +126,11 @@ export class ProfsImportService {
   /**
    * Upsert batch des professeurs dans `users/{uid}`, par lots de 500.
    *
-   * La **capacité d'encadrement** (`max_soutenance`) est pré-remplie d'après
-   * le statut de la ligne (`MI-T` → 3, sinon 5) : elle reste modifiable à la
-   * main depuis le module « disponibilités des professeurs ». Une capacité
-   * déjà renseignée en base n'est jamais écrasée par l'import.
+   * La **capacité d'encadrement** (`max_soutenance`) est pré-remplie depuis la
+   * colonne « nombre de mémoire max » du classeur lorsqu'elle est exploitable,
+   * sinon d'après le statut de la ligne (`MI-T` → 3, sinon 5) : elle reste
+   * modifiable à la main depuis le module « disponibilités des professeurs ».
+   * Une capacité déjà renseignée en base n'est jamais écrasée par l'import.
    *
    * @returns le nombre de professeurs écrits.
    */
@@ -116,6 +144,7 @@ export class ProfsImportService {
       .map((ligne) => {
         const uid = utilisateurAnonyme([ligne.prenom, ligne.nom].filter(Boolean).join(' ')).uid;
         const dejaRenseigne = capacitesExistantes.get(uid);
+        const capacite = maxSoutenanceDepuisLigne(ligne);
         return {
           uid,
           data: {
@@ -123,12 +152,14 @@ export class ProfsImportService {
             nom: ligne.nom,
             prenom: ligne.prenom,
             ...(ligne.secteur ? { secteur: ligne.secteur } : {}),
+            ...(ligne.secteur2 ? { secteur_2: ligne.secteur2 } : {}),
             ...(ligne.email ? { email: ligne.email } : {}),
             ...(ligne.statut ? { statut: ligne.statut } : {}),
+            ...(ligne.type ? { type_enseignant: ligne.type } : {}),
             // Capacité par défaut : elle ne remplace pas une valeur déjà
             // enregistrée (réglée à la main par l'administration).
-            ...(dejaRenseigne === undefined
-              ? { max_soutenance: maxSoutenanceDepuisStatut(ligne.statut) }
+            ...(dejaRenseigne === undefined && capacite !== undefined
+              ? { max_soutenance: capacite }
               : {}),
             updatedAt: Date.now(),
           },

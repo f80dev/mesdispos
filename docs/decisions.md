@@ -780,3 +780,28 @@ Le refus portait **uniquement** sur le document de profil : les disponibilités 
 - le gabarit `public/template.md` mentionne desormais explicitement le secteur et le nombre maximal de soutenances.
 
 **Consequences :** l IA peut desormaisVerifier la contrainte de secteur et la limite d encadrement sans donnees supplementaires. Une nouvelle colonne modifie le format du CSV : les consumers qui lisaient les colonnes par position doivent lire par en-tete. Tests unitaires **ecrits mais non executes** (contrat §3) ; `ng build --configuration=production` passe (exit 0).
+
+## 2026-12-07 - Le format recent de `profs.xlsx` est accepte (ligne de gabarit, « secteur 1 », « nombre de memoire max »)
+
+**Contexte :** le classeur `public/profs.xlsx` fourni par l ecole a change de format par rapport a celui que le code attendait. Le nouveau classeur :
+
+- commence par une **ligne de gabarit** (`[[ CODE ]]`, `[[ LNAME ]]`, `[[ FNAME ]]`, …) avant la ligne d en-tetes ;
+- porte les en-tetes `Identite / Identifiant Oasis`, `Identite / Nom usuel`, `Identite / Prenom usuel`, `Administration / Type d enseignant`, `Administration / Statut`, `Annee`, `secteur 1`, `Secteur 2`, `nombre de memoire max` ;
+- ne comporte **plus** de colonne `Email` ;
+- porte un `Statut` qui vaut `Actif` / `Inactif` (et non plus `TP` / `MI-T`) ;
+- porte une capacite explicite dans `nombre de memoire max` (nombres `0` a `5`, plus des valeurs libres comme `0 sauf soutenance direction`).
+
+Le code litait la **premiere** ligne comme ligne d en-tetes et cherchait `Secteur`, `Statut`, `Email` : aucune colonne n etait reconnue, les capacites etaient deduites d un statut devenu sans signification, et le fichier reel n etait pas importable.
+
+**Decision :**
+
+- la **ligne d en-tetes est recherchee** (`detecterLigneEntetes`) : la ligne de gabarit est sautee, la premiere ligne contenant au moins deux colonnes d identite (`login`, `nom`, `prenom`) fait foi ;
+- les colonnes sont reconnues **par en-tete normalise** (minuscules, sans accents, ponctuation ignoree) : `identifiant oasis`, `nom usuel`, `prenom usuel`, `secteur 1`, `secteur 2`, `statut`, `type d enseignant`, `memoire max`, `email` ; une colonne absente vaut `-1` (et non un index de repli), pour qu une colonne sans rapport (`Annee`, `Type d enseignant`) ne soit jamais lue comme un email ;
+- les colonnes d identite restent repliees sur leur position historique (`0`, `1`, `2`) si aucun en-tete correspondant n est trouve ; les colonnes facultatives ne le sont plus ;
+- une **capacite non exploitable** (`0`, `0 sauf soutenance direction`) laisse `max_soutenance` **non renseigne** (elle est fixee a la main dans `/admin/dispos`) ; une capacite positive (`3`, `5`…) est reprise telle quelle ;
+- le format ancien (sans colonne `nombre de memoire max`) conserve le repli historique : `MI-T` → 3, sinon 5 ;
+- un enseignant `Inactif` est **ecarte** (annuaire et import), comme un consequent `INA` de l API Oasis ;
+- le second secteur (`Secteur 2`) et le type d enseignant sont conserves (`secteur_2`, `type_enseignant` dans `users/{uid}`) ;
+- l absence de colonne `Email` est documentee : les fiches importees n ont simplement pas d adresse.
+
+**Consequences :** l import du `profs.xlsx` de l ecole fonctionne desormais (103 enseignants valides sur 104 lignes, 1 ligne sans identifiant Oasis signalee). La previsualisation d import affiche une colonne `Max soutenances` qui vaut `—` quand la capacite n est pas renseignee. Tests unitaires **ecrits mais non executes** (contrat §3) ; `ng build --configuration=production` passe (exit 0).

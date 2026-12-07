@@ -19,8 +19,7 @@
 }
 
 .titre-section {
-  margin: 0;
-  font: var(--app-type-title-medium);
+  @include mx.titre-section;
 }
 
 .titre-sous-section {

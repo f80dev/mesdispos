@@ -139,10 +139,10 @@
     <section class="section-profs" aria-labelledby="titre-import-profs">
       <h2 id="titre-import-profs" class="titre-section">Importer la liste des professeurs</h2>
       <p class="aide">
-        colonnes
-        « Identifiant Oasis », « Nom usuel », « Prénom usuel », « Secteur » (facultatif),
-        « Statut » et « Email » (facultatifs). Le « Statut » fixe la capacité
-        d'encadrement par défaut : 3 soutenances si « MI-T », 5 sinon.
+        colonnes « Identifiant Oasis », « Nom usuel », « Prénom usuel », « secteur 1 » (facultatif),
+        « Administration / Statut » et « nombre de mémoire max » (facultatifs). La colonne « nombre
+        de mémoire max » fixe la capacité d'encadrement par défaut ; à défaut de valeur exploitable,
+        elle est déduite du statut : 3 soutenances si « MI-T », 5 sinon.
       </p>
 
       <div
@@ -203,6 +203,7 @@
                 <th scope="col">Nom</th>
                 <th scope="col">Secteur</th>
                 <th scope="col">Statut</th>
+                <th scope="col">Type</th>
                 <th scope="col">Max soutenances</th>
                 <th scope="col">Email</th>
               </tr>
@@ -216,7 +217,8 @@
                     <td data-intitule="Nom">{{ ligne.nom }}</td>
                     <td data-intitule="Secteur">{{ ligne.secteur ?? '—' }}</td>
                     <td data-intitule="Statut">{{ ligne.statut ?? '—' }}</td>
-                    <td data-intitule="Max soutenances">{{ maxSoutenanceLigne(ligne) }}</td>
+                    <td data-intitule="Type">{{ ligne.type ?? '—' }}</td>
+                    <td data-intitule="Max soutenances">{{ maxSoutenanceLigne(ligne) ?? '—' }}</td>
                     <td data-intitule="Email">{{ ligne.email ?? '—' }}</td>
                   </tr>
                 }

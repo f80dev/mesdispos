@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  detecterLigneEntetes,
+  lireCapacite,
   lireLignesProfs,
   normaliserProfs,
   normaliserProfsExcel,
@@ -201,6 +203,84 @@ describe('normaliserProfsExcel (repli sur public/profs.xlsx)', () => {
     ]);
     expect(resultat[0]?.statut).toBe('MI-T');
     expect(resultat[0]?.mailPro).toBe('a.b@ensad.fr');
+  });
+
+  it('lit le format récent (ligne de gabarit, « secteur 1 », « nombre de mémoire max »)', () => {
+    const resultat = normaliserProfsExcel([
+      ['[[ CODE ]]', '[[ LNAME ]]', '[[ FNAME ]]'],
+      [
+        'Identité / Identifiant Oasis',
+        'Identité / Nom usuel',
+        'Identité / Prénom usuel',
+        "Administration / Type d'enseignant",
+        'Administration / Statut',
+        'Année',
+        'secteur 1',
+        'Secteur 2',
+        'nombre de mémoire max',
+      ],
+      ['judith.abensour', 'ABENSOUR', 'Judith', 'Titulaire', 'Actif', 2026, 'Photo Vidéo', null, 5],
+    ]);
+    expect(resultat).toHaveLength(1);
+    expect(resultat[0]?.login).toBe('judith.abensour');
+    expect(resultat[0]?.secteur).toBe('Photo Vidéo');
+    expect(resultat[0]?.statut).toBe('Actif');
+    expect(resultat[0]?.typeEnseignant).toBe('Titulaire');
+    expect(resultat[0]?.maxMemoires).toBe(5);
+  });
+
+  it('écarte les enseignants « Inactif »', () => {
+    const resultat = normaliserProfsExcel([
+      [
+        'Identité / Identifiant Oasis',
+        'Identité / Nom usuel',
+        'Identité / Prénom usuel',
+        'Administration / Statut',
+      ],
+      ['a.b', 'BEL', 'Ana', 'Inactif'],
+    ]);
+    expect(resultat).toHaveLength(0);
+  });
+});
+
+describe('detecterLigneEntetes (ligne d’en-têtes du classeur profs.xlsx)', () => {
+  it('retourne 0 quand la première ligne est déjà l’en-tête', () => {
+    expect(
+      detecterLigneEntetes([
+        ['Identité / Identifiant Oasis', 'Identité / Nom usuel', 'Identité / Prénom usuel'],
+      ]),
+    ).toBe(0);
+  });
+
+  it('saute la ligne de gabarit `[[ CODE ]]`', () => {
+    expect(
+      detecterLigneEntetes([
+        ['[[ CODE ]]', '[[ LNAME ]]', '[[ FNAME ]]'],
+        ['Identité / Identifiant Oasis', 'Identité / Nom usuel', 'Identité / Prénom usuel'],
+      ]),
+    ).toBe(1);
+  });
+
+  it('retombe sur la première ligne si aucun en-tête n’est reconnu', () => {
+    expect(
+      detecterLigneEntetes([
+        ['colonne 1', 'colonne 2'],
+        ['a', 'b'],
+      ]),
+    ).toBe(0);
+  });
+});
+
+describe('lireCapacite (colonne « nombre de mémoire max »)', () => {
+  it('lit un nombre', () => {
+    expect(lireCapacite(5)).toBe(5);
+    expect(lireCapacite('3')).toBe(3);
+  });
+
+  it('renvoie null pour une valeur libre ou absente', () => {
+    expect(lireCapacite('0 sauf soutenance direction')).toBeNull();
+    expect(lireCapacite(null)).toBeNull();
+    expect(lireCapacite(undefined)).toBeNull();
   });
 });
 

@@ -92,6 +92,18 @@
     width: 20px;
     height: 20px;
   }
+
+  // Smartphone : on ramène les h2 à la taille « title-small » pour
+  // éviter les titres qui débordent ou qui écrasent le contenu.
+  @media (max-width: 600px) {
+    font: var(--app-type-title-small);
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+  }
 }
 
 /// Texte d'aide / secondaire.

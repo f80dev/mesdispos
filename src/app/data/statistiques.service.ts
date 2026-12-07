@@ -31,6 +31,51 @@ function nbDisposDe(profil: ProfilAdmin): number {
   return typeof valeur === 'number' && Number.isFinite(valeur) && valeur > 0 ? valeur : 0;
 }
 
+/** Champ texte brut, nettoyé (`''` si absent ou non textuel). */
+function texteDe(data: Record<string, unknown>, cle: string): string {
+  const valeur = data[cle];
+  return typeof valeur === 'string' ? valeur.trim() : '';
+}
+
+/**
+ * Un professeur connu de l'application, avec son nombre de créneaux
+ * renseignés (compteur dénormalisé `users/{uid}.nbDispos`).
+ */
+export interface ProfStatistique {
+  /** `uid` de la partition Firestore (`users/{uid}`). */
+  readonly uid: string;
+  /** Nom affiché (« Judith ABENSOUR »). */
+  readonly nomComplet: string;
+  /** Login Oasis (vide en saisie libre « Autre nom »). */
+  readonly login: string;
+  /** Nombre de créneaux déclarés par le professeur. */
+  readonly nbDispos: number;
+}
+
+/**
+ * Construit la liste des professeurs (nom + nombre de créneaux) à partir de
+ * l'inventaire `users/{uid}`.
+ *
+ * Fonction **pure** : testable sans Angular ni réseau.
+ */
+export function listeProfesseurs(profils: readonly ProfilAdmin[]): ProfStatistique[] {
+  const liste: ProfStatistique[] = [];
+  for (const profil of profils) {
+    const data = profil.data ?? {};
+    const login = texteDe(data, 'login');
+    const nom = texteDe(data, 'nom');
+    const prenom = texteDe(data, 'prenom');
+    const nbDispos = nbDisposDe(profil);
+    // Seuls les professeurs identifiés (login) ou ayant répondu sont listés.
+    if (!login && nbDispos === 0) {
+      continue;
+    }
+    const nomComplet = [prenom, nom].filter(Boolean).join(' ') || login || 'Professeur';
+    liste.push({ uid: profil.uid, nomComplet, login, nbDispos });
+  }
+  return liste.sort((a, b) => a.nomComplet.localeCompare(b.nomComplet, 'fr', { sensitivity: 'base' }));
+}
+
 @Injectable({ providedIn: 'root' })
 export class StatistiquesService {
   private readonly backend = inject(FIRESTORE_BACKEND);
@@ -51,6 +96,12 @@ export class StatistiquesService {
 
   /** Nombre de professeurs ayant déclaré **au moins une** disponibilité. */
   readonly repondants = computed(() => this.profils().filter((p) => nbDisposDe(p) > 0).length);
+
+  /**
+   * Liste des professeurs connus avec leur nombre de créneaux renseignés,
+   * triée par nom.
+   */
+  readonly professeurs = computed(() => listeProfesseurs(this.profils()));
 
   /** `true` si le profil correspond à un professeur de l'annuaire. */
   private estProfesseurConnu(profil: ProfilAdmin): boolean {

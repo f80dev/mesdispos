@@ -29,10 +29,24 @@ export interface ProfilProf {
    */
   email?: string;
   /**
-   * Statut fonctionnel du professeur, extrait de `profs.xlsx` (colonne
-   * « Statut » : `TP` — temps plein, `MI-T` — mi-temps).
+   * Statut du professeur, extrait de `profs.xlsx` (colonne
+   * « Administration / Statut » : `Actif`, `Inactif`… ; le format ancien
+   * portait `TP` — temps plein, `MI-T` — mi-temps).
    */
   statut?: string;
+  /**
+   * Type d'enseignant (colonne « Administration / Type d'enseignant » :
+   * `Titulaire`, `Contractuel`, `Vacataire`).
+   */
+  typeEnseignant?: string;
+  /**
+   * Secteur d'enseignement principal (colonne « secteur 1 »).
+   */
+  secteur?: string;
+  /**
+   * Second secteur d'enseignement (colonne « Secteur 2 »), facultatif.
+   */
+  secteur2?: string;
   /**
    * `true` lorsque le professeur peut suivre des soutenances **en anglais**.
    * Case à cocher de la page `/dispos` ; `false` = uniquement en français.

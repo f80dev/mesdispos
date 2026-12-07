@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 
 import { FIRESTORE_BACKEND, type FirestoreBackend, type Snapshot } from '../core/firestore.backend';
-import { StatistiquesService } from './statistiques.service';
+import { StatistiquesService, listeProfesseurs } from './statistiques.service';
 
 /** Faux backend : inventaire `users` simulé. */
 function fauxBackend(profils: Record<string, Record<string, unknown>>): FirestoreBackend {
@@ -80,6 +80,25 @@ describe('StatistiquesService', () => {
     stats.ecouter();
 
     expect(stats.repondants()).toBe(0);
+  });
+
+  it('liste les professeurs avec leur nombre de créneaux', () => {
+    const stats = service({
+      anon_b: { login: 'b.c', nom: 'BERNARD', prenom: 'Basile', nbDispos: 4 },
+      anon_a: { login: 'a.b', nom: 'ABENSOUR', prenom: 'Judith', nbDispos: 2 },
+    });
+    stats.ecouter();
+
+    expect(stats.professeurs()).toEqual([
+      { uid: 'anon_a', nomComplet: 'Judith ABENSOUR', login: 'a.b', nbDispos: 2 },
+      { uid: 'anon_b', nomComplet: 'Basile BERNARD', login: 'b.c', nbDispos: 4 },
+    ]);
+  });
+
+  it('ignore les partitions sans login et sans disponibilité', () => {
+    expect(
+      listeProfesseurs([{ uid: 'anon_x', data: { prenom: 'Pauline' } }]),
+    ).toEqual([]);
   });
 
   it("signale l'erreur de lecture", () => {

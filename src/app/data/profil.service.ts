@@ -31,6 +31,9 @@ export interface IdentiteProf {
   prenom: string;
   email?: string;
   statut?: string;
+  secteur?: string;
+  secteur2?: string;
+  typeEnseignant?: string;
 }
 
 /**
@@ -44,6 +47,9 @@ export function profilDepuisProf(identite: IdentiteProf): ProfilProf {
     prenom: identite.prenom.trim(),
     ...(identite.email?.trim() ? { email: identite.email.trim() } : {}),
     ...(identite.statut?.trim() ? { statut: identite.statut.trim() } : {}),
+    ...(identite.secteur?.trim() ? { secteur: identite.secteur.trim() } : {}),
+    ...(identite.secteur2?.trim() ? { secteur2: identite.secteur2.trim() } : {}),
+    ...(identite.typeEnseignant?.trim() ? { typeEnseignant: identite.typeEnseignant.trim() } : {}),
     updatedAt: Date.now(),
   };
 }
@@ -76,7 +82,23 @@ export function versProfil(data: Record<string, unknown> | null | undefined): Pr
   const maxConnu = typeof maxSoutenance === 'number' && Number.isFinite(maxSoutenance);
   const email = typeof data['email'] === 'string' ? data['email'].trim() : '';
   const statut = typeof data['statut'] === 'string' ? data['statut'].trim() : '';
-  if (!login && !nom && !prenom && !angConnu && !email && !statut && !nbConnu && !maxConnu) {
+  const secteur = typeof data['secteur'] === 'string' ? data['secteur'].trim() : '';
+  const secteur2 = typeof data['secteur_2'] === 'string' ? data['secteur_2'].trim() : '';
+  const typeEnseignant =
+    typeof data['type_enseignant'] === 'string' ? data['type_enseignant'].trim() : '';
+  if (
+    !login &&
+    !nom &&
+    !prenom &&
+    !angConnu &&
+    !email &&
+    !statut &&
+    !nbConnu &&
+    !maxConnu &&
+    !secteur &&
+    !secteur2 &&
+    !typeEnseignant
+  ) {
     return null;
   }
   const maj = data['updatedAt'];
@@ -86,6 +108,9 @@ export function versProfil(data: Record<string, unknown> | null | undefined): Pr
     prenom,
     ...(email ? { email } : {}),
     ...(statut ? { statut } : {}),
+    ...(secteur ? { secteur } : {}),
+    ...(secteur2 ? { secteur2 } : {}),
+    ...(typeEnseignant ? { typeEnseignant } : {}),
     ...(angConnu ? { soutenanceAnglais: ang } : {}),
     ...(nbConnu ? { nbDispos } : {}),
     ...(maxConnu ? { maxSoutenance } : {}),
@@ -120,6 +145,9 @@ export class ProfilService {
         prenom: profil.prenom,
         ...(profil.email ? { email: profil.email } : {}),
         ...(profil.statut ? { statut: profil.statut } : {}),
+        ...(profil.secteur ? { secteur: profil.secteur } : {}),
+        ...(profil.secteur2 ? { secteur_2: profil.secteur2 } : {}),
+        ...(profil.typeEnseignant ? { type_enseignant: profil.typeEnseignant } : {}),
         updatedAt: profil.updatedAt,
       });
       this.profil.set(profil);

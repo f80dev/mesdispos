@@ -318,6 +318,9 @@ export class LoginComponent {
             prenom: prof.prenom,
             email: prof.mailPro,
             statut: prof.statut,
+            secteur: prof.secteur,
+            secteur2: prof.secteur2,
+            typeEnseignant: prof.typeEnseignant,
           })
         : undefined;
     const ok = await this.auth.connecterParNom(nom, identite);

@@ -36,7 +36,16 @@ obligatoires ne sont pas respectées.
 3. Eviter plus de 3 soutenances consécutives pour un·e même enseignant·e.
 
 # Résultats attendus : 
-  une feuille Excel « Planning » avec les colonnes Date, Heure, Titre du mémoire,
+  Un fichier excel comportant six onglets :
+
+  - **Planning**: Planning chronologique des soutenances et composition des jurys
+  - **Participations**:	Nombre de soutenances par enseignant·e, distinction entre direction et participation supplémentaire
+  - **Disponibilités**:	Tableau des disponibilités de l'ensemble des enseignant·es
+  - **Occupation des salles**:	Visualisation des soutenances par salle et par créneau
+  - **Contrôle des contraintes**:	Vérification des disponibilités, doublons, quotas, secteurs et langues
+  - **Hypothèses et blocages**:	Hypothèses retenues, mémoires non planifiés et solutions proposées
+
+  L'onglet « Planning » avec les colonnes Date, Heure, Titre du mémoire,
   Étudiant·e, Directeur·rice, Jury 2, Jury 3 et Salle, triée chronologiquement. Ajoute une feuille
   avec le nombre de soutenances par enseignant·e, et une feuille avec les hypothèses retenues.
   La colonne « Heure » contient la plage horaire de la soutenance au format « HH:mm-HH:mm »
@@ -45,10 +54,11 @@ obligatoires ne sont pas respectées.
   Si c’est infaisable : dis-moi quels mémoires ou quels directeurs posent problème, et quelle disponibilité supplémentaire résoudrait le blocage. Ne propose pas de jury incomplet.
 
 # Ajouter les critères
- Au moins 1 du secteur
- Anglophone prof et qui veut soutenir en anglais
- Nombre de mémoire selon statut (mi-temps…)
- disponibilités des profs visibles par tous
+- Au moins 1 du secteur
+- Anglophone prof et qui veut soutenir en anglais
+- Nombre de mémoire selon statut (mi-temps…)
+- disponibilités des profs visibles par tous
+
 
 # Les données
 

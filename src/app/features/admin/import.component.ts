@@ -19,7 +19,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ErreurImport, ExcelImportService, MESSAGE_FORMAT } from '../../data/excel-import.service';
 import {
   ProfsImportService,
-  maxSoutenanceDepuisStatut,
+  maxSoutenanceDepuisLigne,
   type ResultatImportProfs,
 } from '../../data/profs-import.service';
 import type { LigneProfImport } from '../../data/prof.service';
@@ -389,11 +389,15 @@ export class ImportComponent extends ComposantAdmin implements OnDestroy {
   }
 
   /**
-   * Capacité d'encadrement par défaut déduite du statut de la ligne
-   * (`MI-T` → 3, sinon 5) : c'est la valeur qui sera écrite à l'import.
+   * Capacité d'encadrement qui sera écrite à l'import : la colonne
+   * « nombre de mémoire max » du fichier fait foi ; à défaut (format ancien),
+   * elle est déduite du statut (`MI-T` → 3, sinon 5).
+   *
+   * `undefined` : aucune capacité n'est pré-remplie (à régler dans
+   * `/admin/dispos`).
    */
-  maxSoutenanceLigne(ligne: LigneProfImport): number {
-    return maxSoutenanceDepuisStatut(ligne.statut);
+  maxSoutenanceLigne(ligne: LigneProfImport): number | undefined {
+    return maxSoutenanceDepuisLigne(ligne);
   }
 
   /** Affiche la confirmation avant la suppression de tous les créneaux. */

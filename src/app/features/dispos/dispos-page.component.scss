@@ -50,6 +50,8 @@
   gap: var(--md-spacing-3);
   width: 100%;
   min-width: 0;
+  margin-top: -5px;
+  margin-bottom: 0;
 }
 
 // Section « Participation » : un compteur lisible, sans chrome décoratif.
@@ -164,6 +166,60 @@
   margin: 0;
   font: var(--app-type-body-small);
   color: var(--app-on-surface-variant);
+}
+
+// -----------------------------------------------------------------------------
+// Liste des professeurs (nombre de créneaux renseignés)
+// -----------------------------------------------------------------------------
+
+// La section reste compacte : elle occupe une hauteur bornée en bas de page,
+// le calendrier conserve l'espace restant.
+.section-profs {
+  flex: 0 0 auto;
+  gap: var(--md-spacing-2);
+}
+
+.champ-recherche {
+  width: 100%;
+  max-width: 430px;
+}
+
+// Liste défilable : la hauteur est bornée pour ne pas chasser le planning.
+.liste-profs {
+  @include mx.liste-v(var(--md-spacing-1));
+  max-height: 180px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding-right: var(--md-spacing-1);
+}
+
+.ligne-prof {
+  display: flex;
+  align-items: center;
+  gap: var(--md-spacing-3);
+  min-height: 48px;
+  padding: var(--md-spacing-1) var(--md-spacing-2);
+  border-radius: var(--app-corner-medium);
+  background: var(--app-surface-container);
+  font: var(--app-type-body-medium);
+  color: var(--app-on-surface);
+}
+
+.nom-prof {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Compteur de créneaux aligné à droite, chiffres tabulaires.
+.nombre-prof {
+  flex: 0 0 auto;
+  color: var(--app-on-surface-variant);
+  font: var(--app-type-label-large);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 // -----------------------------------------------------------------------------
