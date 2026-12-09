@@ -73,7 +73,7 @@ class FauxStatistiquesService {
 /** Faux service de rappel : la popup est pilotée par des signaux. */
 class FauxRappelService {
   readonly visible = signal(false);
-  readonly message = signal('Sélectionnez au moins 4 créneaux pour quitter cette page.');
+  readonly message = signal('Vous devez saisir au moins 4 créneaux avant la fin de la période d\'enregistrement des disponibilités.');
   readonly secondesRestantes = signal(4);
   readonly masquer = vi.fn(() => {
     this.visible.set(false);
