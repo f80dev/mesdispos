@@ -805,3 +805,25 @@ Le code litait la **premiere** ligne comme ligne d en-tetes et cherchait `Secteu
 - l absence de colonne `Email` est documentee : les fiches importees n ont simplement pas d adresse.
 
 **Consequences :** l import du `profs.xlsx` de l ecole fonctionne desormais (103 enseignants valides sur 104 lignes, 1 ligne sans identifiant Oasis signalee). La previsualisation d import affiche une colonne `Max soutenances` qui vaut `—` quand la capacite n est pas renseignee. Tests unitaires **ecrits mais non executes** (contrat §3) ; `ng build --configuration=production` passe (exit 0).
+
+## 2026-12-10 - Le theme CLAIR devient le theme par defaut
+
+**Contexte :** le suivi du theme du systeme (`prefers-color-scheme`) faisait que l application demarrait en
+theme sombre sur un poste configure ainsi, alors que le produit vise prioritairement une lecture sur
+smartphone en plein soleil.
+
+**Decision :**
+
+- `color-scheme` de `:root` passe de `light dark` a `light` : le theme clair est le rendu par defaut,
+  independamment du reglage du systeme ;
+- la preference memorisee (`mesdispos_theme`) vaut `clair` lorsqu elle est absente ou invalide
+  (`ThemeService.lirePreference`) ;
+- le script anti-clignotement de `index.html` applique `theme-clair` par defaut et `theme-auto` quand
+  l utilisateur a choisi « Automatique » ;
+- la classe `html.theme-auto` (nouvelle) porte `color-scheme: light dark` : le mode « Automatique » du
+  selecteur de theme continue de suivre le systeme ;
+- `meta[name="theme-color"]` passe a `#fcfcfc` (la valeur sombre n est plus celle du premier rendu).
+
+**Consequences :** le mode « Automatique » reste disponible dans le menu de theme et le changement de
+theme du systeme en cours de session est toujours suivi si l utilisateur a choisi « Automatique ».
+`ng build --configuration=production` passe (exit 0).

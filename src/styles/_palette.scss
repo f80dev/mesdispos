@@ -5,7 +5,7 @@
 // Les palettes ci-dessous sont des « tonal palettes » M3 complètes (tons 0 à
 // 100) dérivées des couleurs de marque du site ensad.fr :
 //
-//   rouge  #FE3E0D  (primaire)      vert  #1C6333  (secondaire)
+//   rouge  #FE3E0D  (primaire, adouci vers le gris)   vert  #1C6333  (secondaire)
 //   bleu   #2A84FF  (tertiaire)     noir  #151515  (surfaces)
 //   gris   #86868B / #C3C3C5 / #E7EAE8 / #F5F5F7
 //
@@ -19,23 +19,27 @@
 
 // -----------------------------------------------------------------------------
 // Rouge ENSAD — palette primaire
+//
+// Le rouge de marque (#FE3E0D) est ici légèrement « adouci » : chaque ton a
+// été mélangé à ~12 % avec un gris neutre de luminance équivalente, afin de
+// rendre le rouge moins saturé / plus sourd, sans changer sa hiérarchie.
 // -----------------------------------------------------------------------------
 $ensad-red: (
   0: #000000,
-  10: #3b0900,
-  20: #5f1400,
-  25: #741a00,
-  30: #8a1f00,
-  35: #9f2400,
-  40: #b42900,
-  50: #d93500,
-  60: #fe3e0d,
-  70: #ff5a35,
-  80: #fe3e0d,
-  90: #ffb59e,
-  95: #ffdbcf,
-  98: #fff0eb,
-  99: #fffbff,
+  10: #340d07,
+  20: #4d1a0f,
+  25: #68220f,
+  30: #7b2812,
+  35: #8e2f15,
+  40: #a13517,
+  50: #c3441d,
+  60: #e6512d,
+  70: #ec6d53,
+  80: #f25e39,
+  90: #fac1af,
+  95: #fde1d8,
+  98: #fff4ef,
+  99: #fefefe,
   100: #ffffff,
   secondary: (
     0: #000000,

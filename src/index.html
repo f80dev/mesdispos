@@ -2,24 +2,29 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
-    <title>MesDispos</title>
+    <title>Soutenances</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="Déclarez vos disponibilités sur les créneaux proposés." />
-    <meta name="theme-color" content="#151515" />
+    <meta name="theme-color" content="#fcfcfc" />
     <!-- Thème clair / sombre : appliqué avant le premier rendu pour éviter
-         tout clignotement. La clé de préférence est celle de ThemeService. -->
+         tout clignotement. La clé de préférence est celle de ThemeService.
+         Par défaut : thème CLAIR (le réglage du système n'est suivi que si
+         l'utilisateur a choisi « Automatique »). -->
     <script>
       (function () {
+        var choix = null;
         try {
-          var choix = localStorage.getItem('mesdispos_theme');
-          if (choix === 'clair') {
-            document.documentElement.classList.add('theme-clair');
-          } else if (choix === 'sombre') {
-            document.documentElement.classList.add('theme-sombre');
-          }
+          choix = localStorage.getItem('mesdispos_theme');
         } catch (e) {
-          /* Stockage indisponible : on suit le thème du système. */
+          /* Stockage indisponible : on reste sur le thème clair par défaut. */
+        }
+        if (choix === 'sombre') {
+          document.documentElement.classList.add('theme-sombre');
+        } else if (choix === 'auto') {
+          document.documentElement.classList.add('theme-auto');
+        } else {
+          document.documentElement.classList.add('theme-clair');
         }
       })();
     </script>

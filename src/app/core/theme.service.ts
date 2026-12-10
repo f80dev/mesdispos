@@ -15,7 +15,8 @@ const CLE_PREFERENCE = 'mesdispos_theme';
  * Le rendu est piloté par la propriété CSS `color-scheme` de l'élément racine :
  *  - `theme-clair`  → `color-scheme: light`
  *  - `theme-sombre` → `color-scheme: dark`
- *  - aucune classe  → `color-scheme: light dark` (suivi du réglage système).
+ *  - `theme-auto`   → `color-scheme: light dark` (suivi du réglage système).
+ *  - aucune classe  → `color-scheme: light` (thème clair par défaut).
  *
  * Les tokens `--mat-sys-*` étant produits par `mat.theme()` en `color-scheme`,
  * ce seul réglage suffit à basculer l'ensemble de l'interface.
@@ -83,6 +84,7 @@ export class ThemeService {
     const choix = this.choix();
     racine.classList.toggle('theme-clair', choix === 'clair');
     racine.classList.toggle('theme-sombre', choix === 'sombre');
+    racine.classList.toggle('theme-auto', choix === 'auto');
 
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
@@ -98,7 +100,7 @@ export class ThemeService {
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
   }
 
-  /** Lit la préférence mémorisée (absente ou invalide ⇒ « auto »). */
+  /** Lit la préférence mémorisée (absente ou invalide ⇒ « clair », thème par défaut). */
   private lirePreference(): ThemeChoix {
     try {
       const valeur = localStorage.getItem(CLE_PREFERENCE);
@@ -106,9 +108,9 @@ export class ThemeService {
         return valeur;
       }
     } catch {
-      // Stockage indisponible (navigation privée) : on reste sur « auto ».
+      // Stockage indisponible (navigation privée) : on reste sur « clair ».
     }
-    return 'auto';
+    return 'clair';
   }
 
   /** Mémorise la préférence d'affichage. */
