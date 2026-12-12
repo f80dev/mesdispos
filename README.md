@@ -20,7 +20,7 @@ journal des décisions techniques est dans [`docs/decisions.md`](./docs/decision
 - [Configuration Firebase (à faire une fois)](#configuration-firebase-à-faire-une-fois)
 - [Créer le premier administrateur](#créer-le-premier-administrateur)
 - [Liste des professeurs (API Oasis)](#liste-des-professeurs-api-oasis)
-- [Rappel des 4 créneaux (popup)](#rappel-des-4-créneaux-popup)
+- [Rappel des 4 créneaux (fenêtre d'avertissement)](#rappel-des-4-créneaux-fenêtre-davertissement)
 - [Format du fichier Excel](#format-du-fichier-excel)
 - [Attribution automatique de créneaux (espace administrateur)](#attribution-automatique-de-créneaux-espace-administrateur)
 - [Sauvegarde complète de la base (espace administrateur)](#sauvegarde-complète-de-la-base-espace-administrateur)
@@ -343,25 +343,31 @@ Le fichier fourni (`public/profs.xlsx`) ne comporte **pas** de colonne
 > reste vide (l'écran affiche « Liste des professeurs indisponible. Réessayer »,
 > et la saisie libre reste possible).
 
-## Rappel des 4 créneaux (popup)
+## Rappel des 4 créneaux (fenêtre d'avertissement)
 
 Un professeur doit retenir **au moins 4 créneaux** pour valider ses
 disponibilités. Tant que ce seuil n'est pas atteint, toute tentative de
-quitter la page `/dispos` est refusée par le garde `dispoMinCreneauxGuard` :
+quitter la page `/dispos` est refusée par le garde `dispoMinCreneauxGuard`,
+qui ouvre une **fenêtre d'avertissement centrée à l'écran** :
 
-- une **popup temporaire centrée à l'écran** s'ouvre (« Rappel »), avec le
-  nombre de créneaux retenus et un compte à rebours ;
-- **4 secondes plus tard**, la popup se referme et l'application **retourne à
-  la page de connexion** (`/login`) — le cookie « nom seul » est conservé, le
-  professeur retrouve donc sa session et peut continuer ;
-- si le professeur atteint le seuil pendant que la popup est ouverte, elle se
-  referme aussitôt et le retour automatique est annulé ;
+- elle affiche le message (« Sélectionnez au moins 4 créneaux pour quitter
+  cette page. ») et le compteur `N / 4` créneaux retenus ;
+- elle propose **deux choix** :
+  - **« Revenir sur la page »** — la navigation demandée est annulée, le
+    professeur continue à saisir ses disponibilités ;
+  - **« Quitter »** — la navigation demandée est autorisée (retour à
+    `/login`, déconnexion, autre route), même si le seuil n'est pas atteint ;
+- le garde est **asynchrone** : il attend le choix de l'utilisateur avant de
+  laisser passer (ou d'annuler) la navigation ;
+- si le professeur atteint le seuil pendant que la fenêtre est ouverte, elle
+  se referme aussitôt et la navigation en attente est autorisée ;
 - la fenêtre du navigateur peut toujours être fermée (aucun blocage
   `beforeunload`) : seule la navigation interne est encadrée.
 
-La popup est rendue par `DisposPageComponent` (`.rappel-voile` / `.rappel-popup`
-en `position: fixed`, centrage flex) ; son état et son minuteur sont portés par
-`RappelService` (`src/app/core/rappel.service.ts`).
+La fenêtre est rendue par `DisposPageComponent` (`.rappel-voile` /
+`.rappel-popup` en `position: fixed`, centrage flex) ; son état et la promesse
+du choix sont portés par `RappelService`
+(`src/app/core/rappel.service.ts`).
 
 ## Format du fichier Excel
 

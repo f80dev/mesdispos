@@ -3,7 +3,7 @@ export const settings={
   appname:"Soutenances",
   splash_screen:"",
   color:"black",
-  version:"0.0.32",
+  version:"0.0.34",
   login_provider: {
     password:true,
     google: false

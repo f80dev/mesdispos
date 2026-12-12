@@ -24,21 +24,21 @@ export const MESSAGE_CRENEAUX_INSUFFISANTS = `Sélectionnez au moins ${NB_CRENEA
  * `NB_CRENEAUX_MIN` créneaux au total : le seuil serait alors inatteignable
  * et la page deviendrait un piège (cf. `docs/decisions.md`).
  *
- * Le refus n'affiche plus une notification : il ouvre la **popup de rappel**
- * temporaire au milieu de l'écran (`RappelService`), qui ramène
- * automatiquement à la page de connexion après 4 secondes.
+ * Le refus ouvre une **fenêtre d'avertissement** centrée
+ * (`RappelService`) proposant deux choix :
+ *
+ * - « Revenir sur la page » : la navigation est annulée, le professeur
+ *   continue à saisir ses disponibilités ;
+ * - « Quitter » : la navigation demandée est autorisée (retour à `/login`,
+ *   déconnexion, autre route).
+ *
+ * Le garde est donc asynchrone : il attend le choix de l'utilisateur.
  */
-export const dispoMinCreneauxGuard: CanDeactivateFn<unknown> = () => {
+export const dispoMinCreneauxGuard: CanDeactivateFn<unknown> = async () => {
   const dispo = inject(DispoService);
   const creneaux = inject(CreneauService);
   const rappel = inject(RappelService);
   const auth = inject(AuthService);
-
-  // Retour automatique à `/login` déclenché par la popup : la navigation est
-  // autorisée (sinon le guard la bloquerait à son tour).
-  if (rappel.autorisee) {
-    return true;
-  }
 
   // Session close (deconnexion explicite depuis le header) : plus personne
   // n'attend de disponibilites, la sortie est libre.
@@ -62,6 +62,7 @@ export const dispoMinCreneauxGuard: CanDeactivateFn<unknown> = () => {
   if (dispo.nombreRetenus() >= NB_CRENEAUX_MIN) {
     return true;
   }
-  rappel.demander(MESSAGE_CRENEAUX_INSUFFISANTS);
-  return false;
+
+  const choix = await rappel.demander(MESSAGE_CRENEAUX_INSUFFISANTS);
+  return choix === 'quitter';
 };

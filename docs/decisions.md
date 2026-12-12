@@ -827,3 +827,34 @@ smartphone en plein soleil.
 **Consequences :** le mode « Automatique » reste disponible dans le menu de theme et le changement de
 theme du systeme en cours de session est toujours suivi si l utilisateur a choisi « Automatique ».
 `ng build --configuration=production` passe (exit 0).
+
+## 2026-12-10 - La fenetre d avertissement du seuil propose « Revenir sur la page » ou « Quitter »
+
+**Contexte :** le rappel du seuil minimal de 4 creneaux etait une popup temporaire qui redirigeait
+d elle-meme vers `/login` au bout de 4 secondes. Le professeur n avait aucun choix : la navigation
+etait annulee, puis une redirection automatique imposait la page de connexion — y compris quand le
+garde etait declenche par une deconnexion volontaire depuis l en-tete, ou par toute autre navigation.
+Le message « Rappel » ne distinguait pas une simple information d une sanction.
+
+**Decision :**
+
+- `RappelService` n est plus un minuteur mais une **promesse de choix** : `demander(message)` renvoie
+  `Promise<ChoixRappel>` avec `ChoixRappel = 'revenir' | 'quitter'` ; `repondre(choix)` resout la
+  promesse et referme la fenetre ; `masquer()` equivaut a « revenir » ;
+- le `RappelService` n injecte plus le `Router` : il ne redirige plus rien. Le cycle
+  `app.routes` → `dispo.guard` → `rappel.service` → `app.routes` disparait au passage ;
+- `dispoMinCreneauxGuard` devient **asynchrone** (`CanDeactivateFn` acceptant une promesse) : il attend
+  le choix et renvoie `true` uniquement si le choix est « quitter » ;
+- l interface affiche deux boutons dans la popup centree (`.rappel-actions`) : « Revenir sur la page »
+  (`matButton="outlined"`, annule la navigation) et « Quitter » (`matButton="filled"`, autorise la
+  navigation demandee). Cibles tactiles >= 48 px, empilees sous 420 px, cote a cote au-dela ;
+- le titre devient « Creneaux insuffisants » (le mot « Rappel » ne decrivait plus le comportement) ;
+- si le professeur atteint le seuil pendant que la fenetre est ouverte, elle se referme et la
+  navigation en attente est **autorisee** (le rappel n a plus lieu d etre) ;
+- une demande encore en attente est annulee au profit d un « revenir » si une nouvelle demande survient
+  (aucun garde ne reste bloque indefiniment).
+
+**Consequences :** le professeur garde la main : il peut completer sa saisie ou partir explicitement
+malgre le seuil. La deconnexion depuis l en-tete passe par le routeur etaboutit donc a `/login` apres
+confirmation, la session n etant fermee qu apres une navigation reussie. Tests unitaires **ecrits mais
+non executes** (contrat §3) ; `ng build --configuration=production` passe (exit 0).

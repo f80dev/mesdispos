@@ -32,12 +32,18 @@ class FauxDispoService {
 
 describe('dispoMinCreneauxGuard', () => {
   let dispo: FauxDispoService;
-  let rappel: { demander: ReturnType<typeof vi.fn>; autorisee: boolean };
+  let rappel: {
+    demander: ReturnType<typeof vi.fn>;
+    repondre: ReturnType<typeof vi.fn>;
+  };
   let auth: { user: ReturnType<typeof vi.fn>; sessionAdmin: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     dispo = new FauxDispoService();
-    rappel = { demander: vi.fn(), autorisee: false };
+    rappel = {
+      demander: vi.fn(async () => 'revenir' as const),
+      repondre: vi.fn(),
+    };
     auth = {
       user: vi.fn(() => ({ uid: 'anon_1', displayName: 'Pauline', session: 'nom' })),
       sessionAdmin: vi.fn(() => null),
@@ -52,42 +58,41 @@ describe('dispoMinCreneauxGuard', () => {
     });
   });
 
-  function executer(): boolean {
-    const resultat = TestBed.runInInjectionContext(() =>
+  async function executer(): Promise<boolean> {
+    const resultat = await TestBed.runInInjectionContext(() =>
       dispoMinCreneauxGuard({} as never, {} as never, {} as never, {} as never),
     );
     return resultat === true;
   }
 
-  it('autorise la sortie quand le seuil est atteint', () => {
+  it('autorise la sortie quand le seuil est atteint', async () => {
     dispo.nombreRetenus.set(NB_CRENEAUX_MIN);
-    expect(executer()).toBe(true);
+    expect(await executer()).toBe(true);
     expect(rappel.demander).not.toHaveBeenCalled();
   });
 
-  it('bloque la sortie et ouvre la popup de rappel quand le seuil est atteint', () => {
+  it('bloque la sortie et ouvre la fenêtre d’avertissement quand le seuil est atteint', async () => {
     dispo.nombreRetenus.set(NB_CRENEAUX_MIN - 1);
-    expect(executer()).toBe(false);
+    expect(await executer()).toBe(false);
     expect(rappel.demander).toHaveBeenCalledWith(MESSAGE_CRENEAUX_INSUFFISANTS);
   });
 
-  it("n'exige pas le seuil si l'administration a proposé moins de 4 créneaux", () => {
+  it("n'exige pas le seuil si l'administration a proposé moins de 4 créneaux", async () => {
     TestBed.overrideProvider(CreneauService, { useValue: { creneaux: signal(creneaux(2)) } });
     dispo.nombreRetenus.set(0);
-    expect(executer()).toBe(true);
+    expect(await executer()).toBe(true);
   });
 
-  it('autorise la navigation de retour vers /login déclenchée par la popup', () => {
-    rappel.autorisee = true;
+  it('autorise la sortie quand l’utilisateur choisit « quitter »', async () => {
+    rappel.demander.mockResolvedValue('quitter' as never);
     dispo.nombreRetenus.set(0);
-    expect(executer()).toBe(true);
-    expect(rappel.demander).not.toHaveBeenCalled();
+    expect(await executer()).toBe(true);
   });
 
-  it('autorise la sortie quand la session est fermée', () => {
+  it('autorise la sortie quand la session est fermée', async () => {
     auth.user.mockReturnValue(null);
     dispo.nombreRetenus.set(0);
-    expect(executer()).toBe(true);
+    expect(await executer()).toBe(true);
     expect(rappel.demander).not.toHaveBeenCalled();
   });
 });

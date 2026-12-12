@@ -70,11 +70,15 @@ class FauxStatistiquesService {
   readonly arreter = vi.fn();
 }
 
-/** Faux service de rappel : la popup est pilotée par des signaux. */
+/** Faux service de rappel : la fenêtre d'avertissement est pilotée par des signaux. */
 class FauxRappelService {
   readonly visible = signal(false);
-  readonly message = signal('Vous devez saisir au moins 4 créneaux avant la fin de la période d\'enregistrement des disponibilités.');
-  readonly secondesRestantes = signal(4);
+  readonly message = signal(
+    "Vous devez saisir au moins 4 créneaux avant de quitter cette page.",
+  );
+  readonly repondre = vi.fn((_choix: 'revenir' | 'quitter') => {
+    this.visible.set(false);
+  });
   readonly masquer = vi.fn(() => {
     this.visible.set(false);
   });
@@ -232,9 +236,9 @@ describe('DisposPageComponent (F3 / F4)', () => {
     expect(grouperParJour(dispo.disponibles())).toHaveLength(1);
   });
 
-  it('affiche le rappel du seuil de 4 disponibilités dans une popup temporaire', () => {
+  it('affiche la fenêtre d’avertissement avec les deux choix', () => {
     fixture.detectChanges();
-    // Aucune popup tant que le guard n'a pas été déclenché.
+    // Aucune fenêtre tant que le guard n'a pas été déclenché.
     expect(fixture.nativeElement.querySelector('.rappel-popup')).toBeNull();
 
     rappel.visible.set(true);
@@ -242,13 +246,43 @@ describe('DisposPageComponent (F3 / F4)', () => {
 
     const popup = fixture.nativeElement.querySelector('.rappel-popup') as HTMLElement;
     expect(popup).toBeTruthy();
-    expect(popup.textContent).toContain('Sélectionnez au moins 4 créneaux');
     expect(popup.getAttribute('role')).toBe('alertdialog');
-    // Compte à rebours vers le retour automatique à `/login`.
-    expect(popup.textContent).toContain('4 s');
+    expect(popup.textContent).toContain('Créneaux insuffisants');
+
+    const libelles = [...popup.querySelectorAll('button')].map((b) =>
+      ((b as HTMLElement).textContent ?? '').trim(),
+    );
+    expect(libelles).toContain('Quitter');
+    expect(libelles).toContain('Revenir sur la page');
   });
 
-  it('referme la popup dès que le seuil de 4 créneaux est atteint', () => {
+  it('« Revenir sur la page » annule la sortie', () => {
+    fixture.detectChanges();
+    rappel.visible.set(true);
+    fixture.detectChanges();
+
+    const bouton = [...fixture.nativeElement.querySelectorAll('.rappel-actions button')].find(
+      (b) => ((b as HTMLElement).textContent ?? '').includes('Revenir sur la page'),
+    ) as HTMLButtonElement;
+    bouton.click();
+
+    expect(rappel.repondre).toHaveBeenCalledWith('revenir');
+  });
+
+  it('« Quitter » autorise la sortie', () => {
+    fixture.detectChanges();
+    rappel.visible.set(true);
+    fixture.detectChanges();
+
+    const bouton = [...fixture.nativeElement.querySelectorAll('.rappel-actions button')].find(
+      (b) => ((b as HTMLElement).textContent ?? '').trim() === 'Quitter',
+    ) as HTMLButtonElement;
+    bouton.click();
+
+    expect(rappel.repondre).toHaveBeenCalledWith('quitter');
+  });
+
+  it('referme la fenêtre dès que le seuil de 4 créneaux est atteint', () => {
     fixture.detectChanges();
     rappel.visible.set(true);
     fixture.detectChanges();
@@ -257,7 +291,7 @@ describe('DisposPageComponent (F3 / F4)', () => {
     dispo.retenusIds.set(['c1', 'c2', 'c3', 'c4']);
     fixture.detectChanges();
 
-    expect(rappel.masquer).toHaveBeenCalled();
+    expect(rappel.repondre).toHaveBeenCalledWith('quitter');
     expect(fixture.nativeElement.querySelector('.rappel-popup')).toBeNull();
   });
 

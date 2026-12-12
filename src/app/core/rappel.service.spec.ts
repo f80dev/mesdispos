@@ -1,55 +1,42 @@
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-import { DUREE_RAPPEL_MS, RappelService } from './rappel.service';
+import { RappelService } from './rappel.service';
 
 describe('RappelService', () => {
   let service: RappelService;
-  let navigateByUrl: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    vi.useFakeTimers();
-    navigateByUrl = vi.fn(async () => true);
-    TestBed.configureTestingModule({
-      providers: [{ provide: Router, useValue: { navigateByUrl } }],
-    });
+    TestBed.configureTestingModule({});
     service = TestBed.inject(RappelService);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('affiche la popup avec le message demandé', () => {
-    service.demander('Sélectionnez au moins 4 créneaux.');
+  it('affiche la fenêtre avec le message demandé', async () => {
+    const promesse = service.demander('Sélectionnez au moins 4 créneaux.');
     expect(service.visible()).toBe(true);
     expect(service.message()).toBe('Sélectionnez au moins 4 créneaux.');
-    expect(service.secondesRestantes()).toBe(Math.round(DUREE_RAPPEL_MS / 1000));
+    service.repondre('revenir');
+    await promesse;
   });
 
-  it('referme la popup et annule le retour automatique', async () => {
-    service.demander('Rappel');
+  it("résout « quitter » quand l'utilisateur choisit de quitter", async () => {
+    const promesse = service.demander('Rappel');
+    service.repondre('quitter');
+    await expect(promesse).resolves.toBe('quitter');
+    expect(service.visible()).toBe(false);
+  });
+
+  it("résout « revenir » quand l'utilisateur choisit de rester", async () => {
+    const promesse = service.demander('Rappel');
+    service.repondre('revenir');
+    await expect(promesse).resolves.toBe('revenir');
+    expect(service.visible()).toBe(false);
+  });
+
+  it("masquer referme la fenêtre et équivaut à « revenir »", async () => {
+    const promesse = service.demander('Rappel');
     service.masquer();
+    await expect(promesse).resolves.toBe('revenir');
     expect(service.visible()).toBe(false);
-
-    await vi.advanceTimersByTimeAsync(DUREE_RAPPEL_MS + 100);
-    expect(navigateByUrl).not.toHaveBeenCalled();
-  });
-
-  it('retourne à la page de connexion après 4 secondes', async () => {
-    service.demander('Rappel');
-    expect(service.visible()).toBe(true);
-
-    await vi.advanceTimersByTimeAsync(DUREE_RAPPEL_MS);
-
-    expect(navigateByUrl).toHaveBeenCalledWith('/login');
-    expect(service.visible()).toBe(false);
-  });
-
-  it('décompte les secondes restantes', async () => {
-    service.demander('Rappel');
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(service.secondesRestantes()).toBe(3);
   });
 });

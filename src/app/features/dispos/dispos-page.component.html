@@ -112,9 +112,10 @@
   </section>
 
   <!--
-    Popup temporaire de rappel : affichée au milieu de l'écran quand le
-    professeur tente de quitter la page sans 4 créneaux retenus. Après
-    4 secondes, l'application retourne à la page de connexion.
+    Fenêtre d'avertissement : affichée au milieu de l'écran quand le
+    professeur tente de quitter la page sans 4 créneaux retenus. Elle propose
+    deux choix — « Revenir sur la page » (navigation annulée) ou « Quitter »
+    (navigation autorisée).
   -->
   @if (rappelVisible()) {
     <div class="rappel-voile" role="presentation">
@@ -125,14 +126,23 @@
         aria-labelledby="titre-rappel"
         aria-describedby="texte-rappel">
         <mat-icon class="rappel-icone" aria-hidden="true">info</mat-icon>
-        <h3 id="titre-rappel" class="rappel-titre">Rappel</h3>
+        <h3 id="titre-rappel" class="rappel-titre">Créneaux insuffisants</h3>
         <p id="texte-rappel" class="rappel-texte">{{ rappelMessage() }}</p>
         <p class="rappel-compteur">
           {{ nombreRetenus() }} / {{ seuilMinimum }} créneaux retenus
         </p>
-        <p class="rappel-decompte">
-          Retour à la page de connexion dans {{ rappelSecondes() }} s…
-        </p>
+        <div class="rappel-actions">
+          <button matButton="filled" type="button" class="rappel-bouton" (click)="quitterPage()">
+            Quitter
+          </button>
+          <button
+            matButton="outlined"
+            type="button"
+            class="rappel-bouton"
+            (click)="revenirSurLaPage()">
+            Compléter mes créneaux
+          </button>
+        </div>
       </div>
     </div>
   }

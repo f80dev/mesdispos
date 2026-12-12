@@ -163,22 +163,20 @@ export class DisposPageComponent implements OnDestroy {
   readonly erreur = computed(() => this.creneauxService.erreur() ?? this.dispoService.erreur());
 
   /**
-   * Rappel du seuil minimal — **popup temporaire** au milieu de l'écran.
+   * Fenêtre d'avertissement du seuil minimal — **confirmation** au milieu de
+   * l'écran.
    *
    * Le service est aussi piloté par le guard de sortie : quand le professeur
-   * tente de quitter la page sans 4 créneaux, la popup s'ouvre puis
-   * l'application retourne à la page de connexion après 4 secondes.
+   * tente de quitter la page sans 4 créneaux, la fenêtre s'ouvre et attend
+   * son choix (« Revenir sur la page » ou « Quitter »).
    */
   private readonly rappelService = inject(RappelService);
 
-  /** `true` tant que la popup de rappel est affichée. */
+  /** `true` tant que la fenêtre d'avertissement est affichée. */
   readonly rappelVisible = this.rappelService.visible;
 
-  /** Message affiché dans la popup de rappel. */
+  /** Message affiché dans la fenêtre d'avertissement. */
   readonly rappelMessage = this.rappelService.message;
-
-  /** Secondes restantes avant le retour automatique à `/login`. */
-  readonly rappelSecondes = this.rappelService.secondesRestantes;
 
   constructor() {
     this.creneauxService.ecouter();
@@ -217,12 +215,12 @@ export class DisposPageComponent implements OnDestroy {
       }
       untracked(() => void this.ouvrirConsultation(uid));
     });
-    // Popup de rappel : si le professeur atteint le seuil pendant qu'elle est
-    // ouverte, elle se referme aussitôt — et le retour automatique à
-    // `/login` est annulé (le rappel n'a plus lieu d'être).
+    // Fenêtre d'avertissement : si le professeur atteint le seuil pendant
+    // qu'elle est ouverte, elle se referme aussitôt et la navigation en
+    // attente est autorisée (le rappel n'a plus lieu d'être).
     effect(() => {
       if (this.rappelVisible() && this.nombreRetenus() >= NB_CRENEAUX_MIN) {
-        this.rappelService.masquer();
+        this.rappelService.repondre('quitter');
       }
     });
   }
@@ -243,6 +241,22 @@ export class DisposPageComponent implements OnDestroy {
   /** F4 — le clic EST l'enregistrement : mise à jour optimiste + écriture immédiate. */
   basculer(creneau: Creneau): void {
     void this.dispoService.basculer(creneau);
+  }
+
+  /**
+   * « Revenir sur la page » : la navigation demandée est annulée, le
+   * professeur continue à saisir ses disponibilités.
+   */
+  revenirSurLaPage(): void {
+    this.rappelService.repondre('revenir');
+  }
+
+  /**
+   * « Quitter » : la navigation demandée est autorisée, même si le seuil
+   * minimal de créneaux n'est pas atteint.
+   */
+  quitterPage(): void {
+    this.rappelService.repondre('quitter');
   }
 
   /**

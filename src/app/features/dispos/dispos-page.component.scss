@@ -280,10 +280,24 @@
   font-variant-numeric: tabular-nums;
 }
 
-.rappel-decompte {
-  margin: 0;
-  font: var(--app-type-body-small);
-  color: var(--app-on-surface-variant);
+// Actions de la fenêtre d'avertissement : deux boutons empilés sur mobile,
+// côte à côte à partir de 420 px de large.
+.rappel-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-spacing-2);
+  width: 100%;
+  margin-top: var(--md-spacing-2);
+
+  @media (min-width: 420px) {
+    flex-direction: row-reverse;
+    justify-content: center;
+  }
+}
+
+.rappel-bouton {
+  min-height: 48px;
+  flex: 1 1 auto;
 }
 
 .etat-erreur {
